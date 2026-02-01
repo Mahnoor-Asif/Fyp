@@ -9,13 +9,18 @@ const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
-// ✅ Initialize Express app
+const categoriesRoutes = require("./categories.js");
+const providersRoutes = require("./routes/providers.js");
+
 const app = express();
 const PORT = process.env.PORT || 5001;
 
-// ✅ Middleware
 app.use(cors({ origin: "*", methods: ["GET", "POST", "PUT", "DELETE"] }));
 app.use(express.json());
+
+app.use("/api/categories", categoriesRoutes);
+app.use("/api/providers", providersRoutes);
+app.use("/api/admin", providersRoutes);
 
 // ✅ MongoDB Connection
 mongoose

@@ -2,11 +2,33 @@ import express from 'express';
 import multer from 'multer';
 import bcrypt from 'bcryptjs';
 import path from 'path';
+import axios from 'axios';
 import Provider from '../models/Provider.js';
 import Help from '../models/Help.js';
 import FAQ from '../models/FAQ.js';
 
 const router = express.Router();
+
+const ADMIN_API_URL = process.env.ADMIN_API_URL || 'http://localhost:5001';
+const SYNC_TIMEOUT_MS = 10000;
+
+function buildAdminSyncPayload(p) {
+  return {
+    name: p.name || 'N/A',
+    email: p.email,
+    contactNumber: p.contactNumber || '',
+    cnicNumber: p.cnicNumber || '',
+    profilePhoto: p.profilePhoto || '',
+    cnicFront: p.cnicFront || '',
+    cnicBack: p.cnicBack || '',
+    criminalClearance: p.criminalClearance || '',
+    status: 'pending',
+  };
+}
+
+async function syncOneProviderToAdmin(payload) {
+  await axios.post(`${ADMIN_API_URL}/api/admin/add-provider`, payload, { timeout: SYNC_TIMEOUT_MS });
+}
 
 // ---------------------
 // Multer Setup for File Uploads
@@ -121,6 +143,14 @@ router.post('/signup', uploadWithErrorHandling, async (req, res) => {
 
       console.log('Provider saved:', newProvider._id);
 
+      try {
+        await syncOneProviderToAdmin(buildAdminSyncPayload(newProvider));
+        console.log('✓ Provider synced to admin dashboard:', newProvider.email);
+      } catch (syncErr) {
+        console.error('⚠ Admin sync failed (provider still in app DB). Start admin on 5001 or run POST /api/sync-to-admin later.');
+        console.error('  →', syncErr.code || syncErr.response?.status, syncErr.code === 'ECONNREFUSED' ? '(admin not running?)' : '', syncErr.response?.data || syncErr.message);
+      }
+
       res.status(201).json({
         success: true,
         message: 'Signup successful',
@@ -136,6 +166,42 @@ router.post('/signup', uploadWithErrorHandling, async (req, res) => {
     console.error('SERVER ERROR :', err.message);
     console.error('Stack trace:', err.stack);
     res.status(500).json({ success: false, message: 'Internal server error: ' + err.message });
+  }
+});
+
+// ---------------------
+// Sync all providers to admin (for providers already in DB but not in admin)
+// Call: POST http://localhost:5004/api/sync-to-admin (admin backend must be running on 5001)
+// ---------------------
+router.post('/sync-to-admin', async (req, res) => {
+  try {
+    const all = await Provider.find().lean();
+    let synced = 0;
+    let failed = 0;
+    let firstError = null;
+    for (const p of all) {
+      try {
+        await syncOneProviderToAdmin(buildAdminSyncPayload(p));
+        synced++;
+        console.log('Synced to admin:', p.email);
+      } catch (err) {
+        failed++;
+        if (!firstError) firstError = { email: p.email, status: err.response?.status, code: err.code, message: err.response?.data?.message || err.message };
+        console.warn('Sync failed for', p.email, err.response?.status || err.code, err.response?.data || err.message);
+      }
+    }
+    if (firstError) console.error('First sync failure:', JSON.stringify(firstError, null, 2));
+    res.json({
+      success: true,
+      message: `Synced ${synced} providers to admin. Failed: ${failed}. Total in app DB: ${all.length}.`,
+      synced,
+      failed,
+      total: all.length,
+      firstError: firstError ? { email: firstError.email, status: firstError.status, code: firstError.code, message: firstError.message } : null,
+    });
+  } catch (err) {
+    console.error('sync-to-admin error:', err.message);
+    res.status(500).json({ success: false, message: err.message });
   }
 });
 

@@ -26,10 +26,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // ✅ Login function (calls backend only)
+  // ✅ Login function (calls admin backend via Vite proxy /api → localhost:5001)
   const login = async (email: string, password: string): Promise<boolean> => {
     try {
-      const res = await axios.post('http://localhost:5001/api/auth/login', { email, password });
+      const res = await axios.post('/api/auth/login', { email, password });
       
       // Backend returns { message: "...", role: "..." }
       if (res.data.role) {
