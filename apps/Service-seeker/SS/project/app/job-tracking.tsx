@@ -276,39 +276,46 @@ export default function JobTrackingScreen() {
       return;
     }
     
-    // Add job to history
+    // Add job to history with complete details
     const completedJob = {
-      id: Date.now(),
-      service: categoriesData.map((c: any) => c.name).join(', '),
-      subcategory: subcategoriesData.map((s: any) => s.name).join(', '),
+      id: jobId ? parseInt(jobId as string) : Date.now(),
+      service: bookingDetails.category,
+      subcategory: bookingDetails.subcategory,
       date: new Date().toISOString().split('T')[0],
-      provider: providerData.name,
-      amount: parseInt(amount as string),
+      provider: realProvider.name,
+      amount: parseInt(amount as string) || 0,
       status: 'completed',
       rating: rating,
-      review: review || 'No review provided',
-    };
-    
-    addJobToHistory(completedJob);
-    setShowRatingModal(false);
-    router.replace('/(tabs)');
-  };
+      review: review.trim() || 'No review provided',
+      // Include extended details for rebook/history
+      description: bookingDetails.description,
+      bookingType: bookingDetails.bookingType,
+      scheduledDate: bookingDetails.scheduledDate,
+      scheduledTime: bookingDetails.scheduledTime,
+      customerName: bookingDetails.customerName,
+      customerCity: bookingDetails.customerCity,
+      address: bookingDetails.address,
 
   const handleSkipRating = () => {
     // Add job to history without rating
     const completedJob = {
-      id: Date.now(),
-      service: categoriesData.map((c: any) => c.name).join(', '),
-      subcategory: subcategoriesData.map((s: any) => s.name).join(', '),
+      id: jobId ? parseInt(jobId as string) : Date.now(),
+      service: bookingDetails.category,
+      subcategory: bookingDetails.subcategory,
       date: new Date().toISOString().split('T')[0],
-      provider: providerData.name,
-      amount: parseInt(amount as string),
+      provider: realProvider.name,
+      amount: parseInt(amount as string) || 0,
       status: 'completed',
       rating: 0,
       review: 'No review provided',
-    };
-    
-    addJobToHistory(completedJob);
+      // Include extended details for rebook/history
+      description: bookingDetails.description,
+      bookingType: bookingDetails.bookingType,
+      scheduledDate: bookingDetails.scheduledDate,
+      scheduledTime: bookingDetails.scheduledTime,
+      customerName: bookingDetails.customerName,
+      customerCity: bookingDetails.customerCity,
+      address: bookingDetails.address,
     setShowRatingModal(false);
     router.replace('/(tabs)');
   };

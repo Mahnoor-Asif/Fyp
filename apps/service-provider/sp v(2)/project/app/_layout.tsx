@@ -13,6 +13,8 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="role-selection" />
         <Stack.Screen name="registration" />
+        <Stack.Screen name="otp-verification" />
+        <Stack.Screen name="login" />
         <Stack.Screen name="skills-selection" />
         <Stack.Screen name="certifications" />
         <Stack.Screen name="pending-approval" />
@@ -24,6 +26,7 @@ export default function RootLayout() {
         <Stack.Screen name="chat" />
         <Stack.Screen name="training-video" />
         <Stack.Screen name="terms-conditions" />
+        <Stack.Screen name="job-tracking" />
         <Stack.Screen name="+not-found" />
       </Stack>
       <StatusBar style="auto" />

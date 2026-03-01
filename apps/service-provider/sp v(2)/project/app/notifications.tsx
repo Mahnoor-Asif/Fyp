@@ -1,71 +1,99 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Bell, CheckCircle, Clock, AlertTriangle, Trash2 } from 'lucide-react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fetchNotificationsForProvider, markAsRead, deleteNotification, Notification } from '@/api/notifications';
 
 const mockNotifications = [
   {
-    id: 1,
+    id: '1',
     title: 'Booking Confirmed',
-    message: 'Your plumbing service booking has been confirmed for today at 2:00 PM',
+    content: 'Your plumbing service booking has been confirmed for today at 2:00 PM',
     type: 'booking',
     read: false,
     timestamp: '1 min ago',
     icon: CheckCircle,
     color: '#05f51d'
   },
-  // Example commented-out item (optional)
-  // {
-  //   id: 2,
-  //   title: 'Provider Arriving',
-  //   message: 'Ahmad Ali is on the way to your location. ETA: 15 minutes',
-  //   type: 'status',
-  //   read: false,
-  //   timestamp: '30 minutes ago',
-  //   icon: Clock,
-  //   color: '#f59e0b'
-  // },
-  {
-    id: 3,
-    title: 'Service Completed',
-    message: 'Your plumbing service has been completed. Please rate your experience',
-    type: 'completed',
-    read: true,
-    timestamp: '1 day ago',
-    icon: CheckCircle,
-    color: '#05f51d'
-  },
-  // {
-  //   id: 4,
-  //   title: 'Complaint Update',
-  //   message: 'Your complaint C001 status has been updated to "Under Review"',
-  //   type: 'complaint',
-  //   read: true,
-  //   timestamp: '2 days ago',
-  //   icon: AlertTriangle,
-  //   color: '#dc2626'
-  // }
-]; // ✅ Properly closed array
+];
 
 export default function NotificationsScreen() {
   const router = useRouter();
-  const [notifications, setNotifications] = useState(mockNotifications);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [userEmail, setUserEmail] = useState('');
 
-  const handleMarkAsRead = (id: number) => {
-    setNotifications(prev =>
-      prev.map(notif =>
-        notif.id === id ? { ...notif, read: true } : notif
-      )
-    );
+  // Load notifications on mount
+  useEffect(() => {
+    loadNotifications();
+  }, []);
+
+  const loadNotifications = async () => {
+    try {
+      setLoading(true);
+      const data = await AsyncStorage.getItem('registrationData');
+      if (data) {
+        const parsed = JSON.parse(data);
+        setUserEmail(parsed.email);
+        
+        // Fetch notifications from backend
+        const backendNotifications = await fetchNotificationsForProvider(parsed.email);
+        
+        // Transform backend data to UI format
+        const transformed = backendNotifications.map((notif: Notification) => ({
+          id: notif._id || notif.id || Math.random().toString(),
+          title: notif.title || 'Notification',
+          content: notif.content || '',
+          message: notif.content || '',
+          type: 'admin',
+          read: notif.isRead || false,
+          timestamp: notif.sentDate ? new Date(notif.sentDate).toLocaleString() : 'Just now',
+          icon: Bell,
+          color: '#05f51d',
+          _id: notif._id,
+        }));
+        
+        setNotifications(transformed);
+      }
+    } catch (error) {
+      console.error('Error loading notifications:', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleMarkAllAsRead = () => {
+  const handleMarkAsRead = async (id: string) => {
+    // Find the notification to get its backend _id
+    const notif = notifications.find(n => n.id === id);
+    
+    // Update local state
+    setNotifications(prev =>
+      prev.map(n =>
+        n.id === id ? { ...n, read: true } : n
+      )
+    );
+    
+    // Call API
+    if (notif && notif._id) {
+      await markAsRead(notif._id);
+    }
+  };
+
+  const handleMarkAllAsRead = async () => {
     setNotifications(prev =>
       prev.map(notif => ({ ...notif, read: true }))
     );
+    
+    // Call API for all unread notifications
+    for (const notif of notifications) {
+      if (!notif.read && notif._id) {
+        await markAsRead(notif._id);
+      }
+    }
   };
 
-  const handleDeleteNotification = (id: number) => {
+  const handleDeleteNotification = (id: string) => {
     Alert.alert(
       'Delete Notification',
       'Are you sure you want to delete this notification?',
@@ -74,8 +102,21 @@ export default function NotificationsScreen() {
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            const notif = notifications.find(n => n.id === id);
             setNotifications(prev => prev.filter(notif => notif.id !== id));
+            
+            // Call API
+            if (notif && notif._id) {
+              try {
+                const result = await deleteNotification(notif._id);
+                console.log('Notification deleted:', result);
+                Alert.alert('Success', 'Notification deleted');
+              } catch (error) {
+                console.error('Delete failed:', error);
+                Alert.alert('Error', 'Failed to delete notification. It has been removed from your screen but may still exist on the server.');
+              }
+            }
           }
         }
       ]

@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Send, Users, UserCheck, Bell, Plus, History } from 'lucide-react';
 import Modal from '../components/ui/Modal';
 import SuccessModal from '../components/ui/SuccessModal';
+import { fetchNotifications, sendNotification, NotificationRow } from '../api/notifications';
 
 const Notifications: React.FC = () => {
   const [activeTab, setActiveTab] = useState('send');
@@ -11,42 +12,21 @@ const Notifications: React.FC = () => {
   const [userSearch, setUserSearch] = useState('');
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [notificationHistory, setNotificationHistory] = useState<NotificationRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
 
-  const [notificationHistory, setNotificationHistory] = useState([
-    {
-      id: 'N001',
-      title: 'Platform Maintenance Notice',
-      content: 'Scheduled maintenance will occur tonight from 2-4 AM',
-      audience: 'All Users',
-      sentDate: '2024-12-20',
-      sentTime: '6:00 PM',
-      recipients: 4081,
-      delivered: 4078,
-      opened: 3245
-    },
-    {
-      id: 'N002',
-      title: 'New Service Categories',
-      content: 'We have added Gardening and Pet Care services',
-      audience: 'All Seekers',
-      sentDate: '2024-12-19',
-      sentTime: '2:00 PM',
-      recipients: 2847,
-      delivered: 2845,
-      opened: 2134
-    },
-    {
-      id: 'N003',
-      title: 'Training Session Reminder',
-      content: 'Mandatory safety training session tomorrow at 3 PM',
-      audience: 'All Providers',
-      sentDate: '2024-12-18',
-      sentTime: '11:00 AM',
-      recipients: 1234,
-      delivered: 1230,
-      opened: 987
-    },
-  ]);
+  // Load notifications on component mount
+  useEffect(() => {
+    loadNotifications();
+  }, []);
+
+  const loadNotifications = async () => {
+    setLoading(true);
+    const notifications = await fetchNotifications();
+    setNotificationHistory(notifications);
+    setLoading(false);
+  };
 
   const allUsers = [
     { id: '1', name: 'Ali Hassan', email: 'ali@example.com', phone: '+92-300-1111111', type: 'seeker' },
@@ -58,39 +38,36 @@ const Notifications: React.FC = () => {
     { id: '7', name: 'Shop B', email: 'shopb@example.com', phone: '+92-311-2222222', type: 'shop' },
   ];
 
-  const handleSendNotification = () => {
-    const newNotification = {
-      id: `N${String(notificationHistory.length + 1).padStart(3, '0')}`,
-      title: message.title,
-      content: message.content,
-      audience:
-        message.audience === 'all' ? 'All Users' :
-        message.audience === 'seekers' ? 'All Seekers' :
-        message.audience === 'providers' ? 'All Providers' :
-        message.audience === 'shops' ? 'All Shops' :
-        'Selected Users',
-      sentDate: new Date().toISOString().split('T')[0],
-      sentTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      recipients:
-        message.audience === 'all' ? 4081 :
-        message.audience === 'seekers' ? 2847 :
-        message.audience === 'providers' ? 1234 :
-        message.audience === 'shops' ? 500 :
-        selectedUsers.length,
-      delivered:
-        message.audience === 'all' ? 4078 :
-        message.audience === 'seekers' ? 2845 :
-        message.audience === 'providers' ? 1230 :
-        message.audience === 'shops' ? 495 :
-        selectedUsers.length,
-      opened: 0
-    };
+  const handleSendNotification = async () => {
+    if (!message.title.trim() || !message.content.trim()) {
+      alert('Please enter title and content');
+      return;
+    }
 
-    setNotificationHistory([newNotification, ...notificationHistory]);
-    setSuccessMessage(`Notification sent successfully to ${newNotification.audience}!`);
-    setShowSuccessModal(true);
-    setMessage({ title: '', content: '', audience: 'all' });
-    setSelectedUsers([]);
+    setSending(true);
+    const result = await sendNotification(
+      message.title,
+      message.content,
+      message.audience as "all" | "seekers" | "providers" | "shops" | "specific",
+      selectedUsers,
+      message.audience === 'all' ? 4081 :
+      message.audience === 'seekers' ? 2847 :
+      message.audience === 'providers' ? 1234 :
+      message.audience === 'shops' ? 500 :
+      selectedUsers.length
+    );
+
+    setSending(false);
+
+    if (result.success) {
+      setSuccessMessage(`Notification sent successfully!`);
+      setShowSuccessModal(true);
+      setMessage({ title: '', content: '', audience: 'all' });
+      setSelectedUsers([]);
+      await loadNotifications();
+    } else {
+      alert('Failed to send notification: ' + result.message);
+    }
   };
 
   const getAudienceCount = (audience: string) => {
@@ -297,7 +274,16 @@ const Notifications: React.FC = () => {
 
       {activeTab === 'history' && (
         <div className="space-y-4">
-          {notificationHistory.map((notification) => (
+          {loading ? (
+            <div className="text-center py-8">
+              <p className="text-gray-600">Loading notifications...</p>
+            </div>
+          ) : notificationHistory.length === 0 ? (
+            <div className="text-center py-8">
+              <p className="text-gray-600">No notifications sent yet</p>
+            </div>
+          ) : (
+            notificationHistory.map((notification) => (
             <div key={notification.id} className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
               <div className="flex flex-col lg:flex-row gap-6">
                 <div className="flex-1">
@@ -332,7 +318,8 @@ const Notifications: React.FC = () => {
                 </div>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
       )}
 

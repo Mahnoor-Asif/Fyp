@@ -6,127 +6,213 @@ import {
   TextInput,
   TouchableOpacity,
   Alert,
+  ScrollView,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react-native';
+import { StatusBar } from 'expo-status-bar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function LoginScreen() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [showForm, setShowForm] = useState(false);
 
-  
   const handleLogin = async () => {
-  if (!email || !password) {
-    Alert.alert('Error', 'Please fill in all fields');
-    return;
-  }
+    if (!email || !password) {
+      Alert.alert('Error', 'Please fill in all fields');
+      return;
+    }
 
-  // try {
-  //   const response = await fetch("http://192.168.1.5:5000/api/auth/login", {
-  //     method: "POST",
-  //     headers: { "Content-Type": "application/json" },
-  //     body: JSON.stringify({ email, password }),
-  //   });
+    // Show form to collect user details
+    console.log('✅ Login successful, showing profile form');
+    setShowForm(true);
+  };
 
-    // const text = await response.text();
-    // console.log("🔍 Raw server response:", text);
+  const handleSaveProfile = async () => {
+    console.log('💾 Saving profile...', { name, phone, address, city });
+    
+    if (!name || !phone || !address || !city) {
+      Alert.alert('Error', 'Please fill in all profile fields');
+      console.log('❌ Missing fields:', { name, phone, address, city });
+      return;
+    }
 
-    // let data;
-    // try {
-    //   data = JSON.parse(text);
-    // } catch {
-    //   Alert.alert("Error", "Server did not return JSON.\nSee console for details.");
-    //   return;
-    // }
+    // Store user data in AsyncStorage
+    try {
+      const userData = {
+        email,
+        name,
+        phone,
+        address,
+        city,
+      };
+      console.log('💾 Storing user data to AsyncStorage:', userData);
+      await AsyncStorage.setItem('userData', JSON.stringify(userData));
+      await AsyncStorage.setItem('userEmail', email);
+      console.log('✅ User data saved successfully to AsyncStorage');
+      Alert.alert('Success', 'Profile saved! Redirecting to dashboard...');
+    } catch (error) {
+      console.error('❌ Error storing user data:', error);
+      Alert.alert('Error', 'Failed to save profile');
+      return;
+    }
 
-//    ;
-//       if (data.success) {
-//   Alert.alert("Login successful");
-//   router.replace("/(tabs)"); // navigate to the tabs layout
-
-
-//     } else {
-//       Alert.alert("Login failed", data.message || "Invalid credentials");
-//     }
-
-//   } catch (error) {
-//     console.error("Login request failed:", error);
-//     Alert.alert("Network Error", "Unable to connect to the server.");
-//   }
-// };
-
-
+    // Navigate to main app dashboard
+    console.log('🚀 Navigating to dashboard...');
+    router.replace('/(tabs)');
+  };
 
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: '#fff' }}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
+      <StatusBar style="dark" backgroundColor="#fff" />
       <ScrollView
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.header}>
-          <Text style={styles.title}>Welcome Back</Text>
-          <Text style={styles.subtitle}>Sign in to continue</Text>
-        </View>
+        {!showForm ? (
+          <>
+            <View style={styles.header}>
+              <Text style={styles.title}>Welcome Back</Text>
+              <Text style={styles.subtitle}>Sign in to continue</Text>
+            </View>
 
-        <View style={styles.form}>
-          <View style={styles.inputGroup}>
-            <Mail size={20} color="#666" style={styles.inputIcon} />
-            <TextInput
-              style={styles.input}
-              placeholder="Email Address"
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              placeholderTextColor="#999"
-            />
-          </View>
+            <View style={styles.form}>
+              {/* Email Input */}
+              <View style={styles.inputContainer}>
+                <Mail size={20} color="#666" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Email Address"
+                  value={email}
+                  onChangeText={setEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  placeholderTextColor="#999"
+                />
+              </View>
 
-          <View style={styles.inputGroup}>
-            <Lock size={20} color="#666" style={styles.inputIcon} />
-            <TextInput
-              style={styles.input}
-              placeholder="Password"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-              placeholderTextColor="#999"
-            />
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-              {showPassword ? (
-                <EyeOff size={20} color="#666" />
-              ) : (
-                <Eye size={20} color="#666" />
-              )}
-            </TouchableOpacity>
-          </View>
+              {/* Password Input */}
+              <View style={styles.inputContainer}>
+                <Lock size={20} color="#666" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Password"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                  placeholderTextColor="#999"
+                />
+                <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+                  {showPassword ? (
+                    <Eye size={20} color="#666" />
+                  ) : (
+                    <EyeOff size={20} color="#666" />
+                  )}
+                </TouchableOpacity>
+              </View>
 
-          <TouchableOpacity onPress={() => router.push('/forgotpassword')}>
-            <Text style={styles.forgotText}>Forgot Password?</Text>
-          </TouchableOpacity>
-        </View>
+              {/* Forgot Password */}
+              <TouchableOpacity onPress={() => router.push('/forgotpassword')}>
+                <Text style={styles.forgotPassword}>Forgot Password?</Text>
+              </TouchableOpacity>
 
-        <TouchableOpacity style={styles.loginButton} onPress={handleLogin}>
-          <Text style={styles.loginButtonText}>Sign In</Text>
-        </TouchableOpacity>
+              {/* Login Button */}
+              <TouchableOpacity style={styles.loginButton} onPress={handleLogin}>
+                <Text style={styles.loginButtonText}>Sign In</Text>
+              </TouchableOpacity>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            Don't have an account?{' '}
-            <Text style={styles.linkText} onPress={() => router.push('/registration')}>
-              Sign Up
-            </Text>
-          </Text>
-        </View>
+              <View style={styles.footer}>
+                <Text style={styles.footerText}>
+                  Don't have an account?{' '}
+                  <Text style={styles.linkText} onPress={() => router.push('/registration')}>
+                    Sign Up
+                  </Text>
+                </Text>
+              </View>
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={styles.header}>
+              <Text style={styles.title}>Complete Your Profile</Text>
+              <Text style={styles.subtitle}>Help service providers find you</Text>
+            </View>
+
+            <View style={styles.form}>
+              {/* Name Input */}
+              <View style={styles.inputContainer}>
+                <Mail size={20} color="#666" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Full Name"
+                  value={name}
+                  onChangeText={setName}
+                  placeholderTextColor="#999"
+                />
+              </View>
+
+              {/* Phone Input */}
+              <View style={styles.inputContainer}>
+                <Lock size={20} color="#666" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Phone Number"
+                  value={phone}
+                  onChangeText={setPhone}
+                  keyboardType="phone-pad"
+                  placeholderTextColor="#999"
+                />
+              </View>
+
+              {/* Address Input */}
+              <View style={styles.inputContainer}>
+                <Lock size={20} color="#666" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Street Address"
+                  value={address}
+                  onChangeText={setAddress}
+                  placeholderTextColor="#999"
+                />
+              </View>
+
+              {/* City Input */}
+              <View style={styles.inputContainer}>
+                <Lock size={20} color="#666" />
+                <TextInput
+                  style={styles.input}
+                  placeholder="City"
+                  value={city}
+                  onChangeText={setCity}
+                  placeholderTextColor="#999"
+                />
+              </View>
+
+              {/* Save Button */}
+              <TouchableOpacity style={styles.loginButton} onPress={handleSaveProfile}>
+                <Text style={styles.loginButtonText}>Continue</Text>
+              </TouchableOpacity>
+
+              {/* Back Button */}
+              <TouchableOpacity onPress={() => setShowForm(false)}>
+                <Text style={styles.forgotPassword}>Back</Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -136,14 +222,13 @@ const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 80,
-    paddingBottom: 40,
+    paddingVertical: 60,
   },
   header: {
-    marginBottom: 48,
+    marginBottom: 40,
   },
   title: {
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: '700',
     color: '#19034d',
     marginBottom: 8,
@@ -154,9 +239,8 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: 20,
-    marginBottom: 40,
   },
-  inputGroup: {
+  inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#f8f9fa',
@@ -164,17 +248,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: '#e5e5e5',
-  },
-  inputIcon: {
-    marginRight: 12,
+    height: 56,
   },
   input: {
     flex: 1,
-    paddingVertical: 16,
+    marginLeft: 12,
     fontSize: 16,
     color: '#333',
   },
-  forgotText: {
+  forgotPassword: {
+    fontSize: 14,
     color: '#05f51d',
     fontWeight: '600',
     textAlign: 'right',
@@ -184,7 +267,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
-    marginBottom: 24,
+    marginTop: 20,
   },
   loginButtonText: {
     fontSize: 16,
@@ -192,6 +275,7 @@ const styles = StyleSheet.create({
     color: '#19034d',
   },
   footer: {
+    marginTop: 20,
     alignItems: 'center',
   },
   footerText: {
@@ -202,5 +286,4 @@ const styles = StyleSheet.create({
     color: '#05f51d',
     fontWeight: '600',
   },
-  });
-}
+});

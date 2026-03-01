@@ -6,6 +6,8 @@ export const API = {
   base: "",
   /** Service-pp-backend for sync (direct; CORS allowed) */
   servicePp: "http://localhost:5004",
+  /** Service-provider backend files */
+  spBackend: "http://localhost:5004",
 } as const;
 
 export const ENDPOINTS = {

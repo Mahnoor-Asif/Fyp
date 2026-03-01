@@ -15,6 +15,7 @@ import Notifications from './pages/Notifications';
 import Training from './pages/Training';
 import Settings from './pages/Settings';
 import FAQs from './pages/FAQs';
+import OTPVerification from './pages/OTPVerification';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 
 function AppContent() {
@@ -27,6 +28,12 @@ function AppContent() {
         <Route
           path="/login"
           element={!isAuthenticated ? <Login /> : <Navigate to="/dashboard" />}
+        />
+        
+        {/* OTP Verification route */}
+        <Route
+          path="/otp-verification"
+          element={<OTPVerification />}
         />
 
         {/* Protected routes */}

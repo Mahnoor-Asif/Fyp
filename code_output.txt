@@ -1,0 +1,5 @@
+﻿=== otp-verification.tsx (lines 63-75) ===
+
+=== password-setup.tsx (lines 47-59) ===
+
+=== role-selection.tsx (lines 23-35) ===

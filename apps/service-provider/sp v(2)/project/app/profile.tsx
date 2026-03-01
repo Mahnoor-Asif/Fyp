@@ -82,13 +82,13 @@ const categories = [
   );
 
   // Skills
-  const [skills, setSkills] = useState({
+  const [skills, setSkills] = useState<{ [key: string]: string[] }>({
     Electrician: ["AC Repair", "Wiring", "Fan Repair"],
     Plumber: ["Leak Repair", "Pipe Installation"],
   });
 
   // Certificates
-  const [certificates, setCertificates] = useState([]);
+  const [certificates, setCertificates] = useState<string[]>([])
 
   // Modals
   const [skillModalVisible, setSkillModalVisible] = useState(false);
@@ -203,7 +203,7 @@ const categories = [
 };
 
 
-  const removeSkill = (category, sub) => {
+  const removeSkill = (category: string, sub: string) => {
   Alert.alert(
     "Confirm Removal",
     `Are you sure you want to remove "${sub}" from ${category}?`,
@@ -289,7 +289,7 @@ const categories = [
     }
   };
 
-  const confirmDeleteCertificate = (uri) => {
+  const confirmDeleteCertificate = (uri: string) => {
     Alert.alert(
       "Delete Certificate",
       "Are you sure you want to delete this certificate?",
@@ -331,7 +331,7 @@ const categories = [
 
   return (
     <View style={styles.container}>
-      <Sidebar isvisible={sidebarVisible} onClose={() => setSidebarVisible(false)} />
+      <Sidebar isVisible={sidebarVisible} onClose={() => setSidebarVisible(false)} />
 
       {/* Header */}
       <View style={styles.header}>
@@ -384,11 +384,11 @@ const categories = [
             </TouchableOpacity>
           </View>
 
-          {Object.keys(skills).map((category, idx) => (
-            <View key={idx} style={styles.skillCard}>
+          {Object.keys(skills).map((category) => (
+            <View key={category} style={styles.skillCard}>
               <Text style={styles.skillCategory}>{category}</Text>
               <View style={styles.skillBadges}>
-                {skills[category].map((sub, subIdx) => (
+                {skills[category].map((sub: string, subIdx: number) => (
                   <View key={subIdx} style={styles.skillBadge}>
                     <Text style={styles.skillBadgeText}>{sub}</Text>
                     <TouchableOpacity onPress={() => removeSkill(category, sub)}>
@@ -413,7 +413,7 @@ const categories = [
           {certificates.length === 0 ? (
             <Text style={{ color: "#999" }}>No certificates uploaded yet.</Text>
           ) : (
-            certificates.map((uri, index) => (
+            certificates.map((uri: string, index: number) => (
               <View key={index} style={styles.certCard}>
                 <FileText size={20} color="#19034d" />
                 <Text style={styles.certText}>{uri.split("/").pop()}</Text>
@@ -502,7 +502,7 @@ const categories = [
               newSkillCategory === 'Electrician'
                 ? categories[0].subcategories
                 : categories[1].subcategories
-            ).map((sub, index) => (
+            ).map((sub: string, index: number) => (
               <TouchableOpacity
                 key={index}
                 style={[
@@ -717,132 +717,60 @@ const styles = StyleSheet.create({
   cancelText: { color: "#999", fontSize: 16 },
   saveText: { color: "#05f51d", fontWeight: "bold", fontSize: 16 },
   categoryContainer: {
-  flexDirection: 'row',
-  justifyContent: 'space-between',
-  marginBottom: 16,
-},
-
-categoryButton: {
-  flex: 1,
-  borderWidth: 1,
-  borderColor: '#ccc',
-  paddingVertical: 10,
-  marginHorizontal: 5,
-  borderRadius: 8,
-  alignItems: 'center',
-},
-
-categorySelected: {
-  backgroundColor: '#19034d',
-  borderColor: '#19034d',
-},
-
-categoryText: {
-  color: '#333',
-  fontSize: 16,
-  fontWeight: '500',
-},
-
-categoryTextSelected: {
-  color: '#fff',
-},
-modalContainer: {
-  flex: 1,
-  backgroundColor: 'rgba(0,0,0,0.4)',
-  justifyContent: 'center',
-  alignItems: 'center',
-  paddingHorizontal: 20,
-},
-modalBox: {
-  backgroundColor: '#fff',
-  borderRadius: 16,
-  padding: 20,
-  width: '100%',
-  maxWidth: 400,
-},
-modalTitle: {
-  fontSize: 20,
-  fontWeight: 'bold',
-  marginBottom: 15,
-  textAlign: 'center',
-  color: '#222',
-},
-label: {
-  fontSize: 16,
-  fontWeight: '600',
-  marginBottom: 8,
-  marginTop: 10,
-  color: '#444',
-},
-
-/* Categories */
-categoryContainer: {
-  flexDirection: 'row',
-  justifyContent: 'space-between',
-  marginBottom: 15,
-},
-categoryButton: {
-  flex: 1,
-  paddingVertical: 10,
-  marginHorizontal: 5,
-  borderWidth: 1,
-  borderColor: '#ccc',
-  borderRadius: 10,
-  backgroundColor: '#f8f8f8',
-  alignItems: 'center',
-},
-categorySelected: {
-  backgroundColor: '#19034d',
-  borderColor: '#19034d',
-},
-categoryText: {
-  fontSize: 16,
-  fontWeight: '600',
-  color: '#333',
-},
-categoryTextSelected: {
-  color: '#fff',
-},
-
-/* Subcategories */
-subcategoryButton: {
-  paddingVertical: 10,
-  paddingHorizontal: 15,
-  borderWidth: 1,
-  borderColor: '#ccc',
-  borderRadius: 8,
-  marginVertical: 5,
-  backgroundColor: '#f8f8f8',
-},
-subcategorySelected: {
-  backgroundColor: '#19034d',
-  borderColor: '#19034d',
-},
-subcategoryText: {
-  fontSize: 16,
-  color: '#333',
-},
-subcategoryTextSelected: {
-  color: '#fff',
-  fontWeight: '600',
-},
-
-/* Bottom Buttons */
-modalButtons: {
-  flexDirection: 'row',
-  justifyContent: 'flex-end',
-  marginTop: 15,
-},
-cancelText: {
-  fontSize: 16,
-  marginRight: 20,
-  color: '#666',
-},
-saveText: {
-  fontSize: 16,
-  fontWeight: '600',
-  color: '#05f51d',
-},
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 15,
+  },
+  categoryButton: {
+    flex: 1,
+    paddingVertical: 10,
+    marginHorizontal: 5,
+    borderWidth: 1,
+    borderColor: '#ccc',
+    borderRadius: 10,
+    backgroundColor: '#f8f8f8',
+    alignItems: 'center',
+  },
+  categorySelected: {
+    backgroundColor: '#19034d',
+    borderColor: '#19034d',
+  },
+  categoryText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+  },
+  categoryTextSelected: {
+    color: '#fff',
+  },
+  label: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 8,
+    marginTop: 10,
+    color: '#444',
+  },
+  subcategoryButton: {
+    paddingVertical: 10,
+    paddingHorizontal: 15,
+    borderWidth: 1,
+    borderColor: '#ccc',
+    borderRadius: 8,
+    marginVertical: 5,
+    backgroundColor: '#f8f8f8',
+  },
+  subcategorySelected: {
+    backgroundColor: '#19034d',
+    borderColor: '#19034d',
+  },
+  subcategoryText: {
+    fontSize: 16,
+    color: '#333',
+  },
+  subcategoryTextSelected: {
+    color: '#fff',
+    fontWeight: '600',
+  },
 
 
 

@@ -216,7 +216,7 @@ export default function ReportStatusScreen() {
         <View style={styles.actionsContainer}>
           <TouchableOpacity
             style={styles.contactButton}
-            onPress={() => router.push('/help-support')}>
+            onPress={() => router.push('/HelpSupport')}>
             <MessageSquare size={20} color="#FFFFFF" />
             <Text style={styles.contactButtonText}>Contact Support</Text>
           </TouchableOpacity>

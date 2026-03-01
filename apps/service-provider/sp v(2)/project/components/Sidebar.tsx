@@ -144,7 +144,7 @@ export function Sidebar({ isVisible, onClose }: SidebarProps) {
                 style={[styles.menuItem, isActive && styles.activeMenuItem]}
                 onPress={() => {
                   onClose();
-                  router.push(item.route);
+                  router.push(item.route as any);
                 }}
               >
                 <Icon size={22} color={isActive ? "#05f51d" : "#FFFFFF"} />
@@ -167,7 +167,7 @@ export function Sidebar({ isVisible, onClose }: SidebarProps) {
                 style={styles.menuItem}
                 onPress={() => {
                   onClose();
-                  router.push(item.route);
+                  router.push(item.route as any);
                 }}
               >
                 <Icon size={22} color="#FFFFFF" />

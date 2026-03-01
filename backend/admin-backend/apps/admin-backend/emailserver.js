@@ -1,9 +1,11 @@
 const express = require('express');
 const cors = require('cors');
 const nodemailer = require('nodemailer');
+const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 
-const GMAIL_USER = 'mahnoorasif237@gmail.com';
-const GMAIL_PASS = 'bamxpvq';
+const GMAIL_USER = process.env.EMAIL_USER || 'mahnoorasif237@gmail.com';
+const GMAIL_PASS = process.env.EMAIL_PASSWORD || '';
 
 const app = express();
 const PORT = 5001; // Use a different port than your frontend
@@ -19,10 +21,12 @@ app.get('/', (req, res) => {
 app.post('/send-mail', async (req, res) => {
   const { fullName, email, subject, message } = req.body;
 
+  if (!GMAIL_PASS) {
+    return res.status(500).json({ message: 'Email service not configured - missing EMAIL_PASSWORD in .env' });
+  }
+
   const transporter = nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 465,
-    secure: true,
+    service: 'gmail',
     auth: {
       user: GMAIL_USER,
       pass: GMAIL_PASS,
@@ -54,6 +58,10 @@ app.post('/send-mail', async (req, res) => {
 app.post('/api/auth/forgot-password', async (req, res) => {
   const { email } = req.body;
 
+  if (!GMAIL_PASS) {
+    return res.status(500).json({ message: 'Email service not configured - missing EMAIL_PASSWORD in .env' });
+  }
+
   const transporter = nodemailer.createTransport({
     service: 'gmail',
     auth: {
@@ -78,6 +86,14 @@ app.post('/api/auth/forgot-password', async (req, res) => {
   }
 });
 
+// Validate email credentials on startup
+if (!GMAIL_USER || !GMAIL_PASS) {
+  console.error('❌ ERROR: Email credentials not configured!');
+  console.error('   Please set EMAIL_USER and EMAIL_PASSWORD in .env');
+  process.exit(1);
+}
+
 app.listen(PORT, () => {
-  console.log(`Email server running on port ${PORT}`);
+  console.log(`✅ Email server running on port ${PORT}`);
+  console.log(`📧 Configured email: ${GMAIL_USER}`);
 });

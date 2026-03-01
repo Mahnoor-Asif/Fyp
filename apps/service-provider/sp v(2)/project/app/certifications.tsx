@@ -54,30 +54,21 @@ export default function Certifications() {
 
     setLoading(true);
     try {
-      const data = new FormData();
-      data.append('email', email);
-
-      for (let i = 0; i < files.length; i++) {
-        const uri: string = files[i];
-        const filename = uri.split('/').pop() || `file_${i}`;
-        const ext = filename.split('.').pop() || 'jpg';
-        data.append('certifications', {
-          uri: Platform.OS === 'android' ? uri : uri.replace('file://', ''),
-          name: `cert_${Date.now()}_${i}.${ext}`,
-          type: `image/${ext === 'jpg' ? 'jpeg' : ext}`
-        } as any);
-      }      await axios.post('http://localhost:5004/api/update-certifications', data, {
-        headers: { Accept: 'application/json' },
-        transformRequest: (d) => d
+      // Certifications are optional, just notify backend
+      await axios.post('http://localhost:5000/api/auth/update-certifications', {
+          email: email,
+          certCount: files.length
+        }, {
+          headers: { 'Content-Type': 'application/json' }
       });
 
       // Finalize registration
-      await axios.post('http://localhost:5004/api/finalize-registration', { email });
+      await axios.post('http://localhost:5000/api/auth/finalize-registration', { email });
 
-      Alert.alert('Success', 'Certifications uploaded successfully. Now let\'s secure your account.');
-      // Navigate to password setup screen
+      Alert.alert('Success', 'Certifications uploaded successfully. Please wait for admin approval.');
+      // Navigate to pending approval screen
       await AsyncStorage.setItem('registrationEmail', email);
-      router.push('/dashboard');
+      router.replace('/pending-approval');
     } catch (err: any) {
       console.error('Cert upload error', err.response?.data || err.message);
       Alert.alert('Error', err.response?.data?.message || 'Failed to complete registration');

@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Search, Filter, Eye, Shield, ShieldX, Download, X, RefreshCw } from 'lucide-react';
 import { fetchProviders as apiFetchProviders, syncProvidersToAdmin, type ProviderRow } from '../api/providers';
+import { useAuth } from '../contexts/AuthContext';
 
 const Providers: React.FC = () => {
+  const { user } = useAuth();
   const [filter, setFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<ProviderRow | null>(null);
@@ -143,7 +145,10 @@ const Providers: React.FC = () => {
       )}
 
       <div className="flex items-center justify-between flex-wrap gap-2">
-        <h1 className="text-3xl font-bold" style={{ color: '#19034d' }}>Service Providers</h1>
+        <div>
+          <h1 className="text-3xl font-bold" style={{ color: '#19034d' }}>Service Providers</h1>
+          <p className="text-sm text-gray-600 mt-1">Data from Service Provider App</p>
+        </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -225,10 +230,15 @@ const Providers: React.FC = () => {
                 </tr>
               ) : (
                 filteredProviders.map((provider) => (
-                  <tr key={provider.id} className="hover:bg-gray-50 transition-colors">
+                  <tr key={provider.id} className={`hover:bg-gray-50 transition-colors ${user?.role === 'service-provider' && provider.email === user.email ? 'bg-blue-50 border-l-4 border-blue-500' : ''}`}>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div>
-                        <div className="text-sm font-medium text-gray-900">{provider.name}</div>
+                        <div className="text-sm font-medium text-gray-900">
+                          {provider.name}
+                          {user?.role === 'service-provider' && provider.email === user.email && (
+                            <span className="ml-2 text-xs font-bold px-2 py-1 bg-blue-100 text-blue-800 rounded">Service Provider</span>
+                          )}
+                        </div>
                         <div className="text-sm text-gray-500">{provider.email}</div>
                         <div className="text-sm text-gray-500">{provider.phone}</div>
                       </div>

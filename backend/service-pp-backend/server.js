@@ -8,6 +8,8 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import authRoutes from './routes/auth.js';
 import reqtoolRoutes from './routes/reqtool.js';
+import jobsRoutes from './jobs.js';
+import notificationsRoutes from './notifications.js';
 //import skillsRoutes from './routes/skills.js';
 
 dotenv.config();
@@ -19,7 +21,7 @@ const app = express();
 const PORT = process.env.PORT || 5004;
 
 // 1️⃣ Create uploads folder if missing
-const uploadDir = path.join(__dirname, 'uploads');
+const uploadDir = path.join('C:/Users/LocalAdmin/Desktop/Nexora/backend/service-pp-backend', 'uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 // 2️⃣ DB Connection
@@ -54,6 +56,8 @@ app.get('/', (req, res) => res.send('Backend Running 🚀'));
 // 6️⃣ Routes (multer is handled inside authRoutes)
 app.use('/api', authRoutes);
 app.use('/api/reqtool', reqtoolRoutes);
+app.use('/api/jobs', jobsRoutes);
+app.use('/api/notifications', notificationsRoutes);
 
 // Error handling middleware for multer
 app.use((err, req, res, next) => {
@@ -71,6 +75,7 @@ app.use((err, req, res, next) => {
 });
 
 // 7️⃣ Start server
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
 });
+

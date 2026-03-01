@@ -1,48 +1,28 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, Save, X } from 'lucide-react';
+import { API } from '../api/config';
 
 interface Category {
-  id: string;
+  _id?: string;
+  id?: string;
   name: string;
   subcategories: Subcategory[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 interface Subcategory {
-  id: string;
+  _id?: string;
+  id?: string;
   name: string;
-  categoryId: string;
-  visitCharge?: number; // Added visit charges field
+  visitCharge?: number;
+  categoryId?: string;
 }
 
 const Categories: React.FC = () => {
-  const [categories, setCategories] = useState<Category[]>([
-    {
-      id: '1',
-      name: 'Electrical',
-      subcategories: [
-        { id: '1-1', name: 'Wiring & Cabling', categoryId: '1', visitCharge: 500 },
-        { id: '1-2', name: 'Switches & Sockets', categoryId: '1', visitCharge: 300 },
-        // { id: '1-3', name: 'Lighting Installation', categoryId: '1', visitCharge: 400 },
-        // { id: '1-4', name: 'Fans & Appliances', categoryId: '1', visitCharge: 350 },
-        // { id: '1-5', name: 'Circuit Breakers & Panels', categoryId: '1', visitCharge: 600 },
-        // { id: '1-6', name: 'Inverter & UPS Installation', categoryId: '1', visitCharge: 700 },
-        // { id: '1-7', name: 'Solar Panel Setup', categoryId: '1', visitCharge: 1000 },
-      ]
-    },
-    {
-      id: '2',
-      name: 'Plumbing',
-      subcategories: [
-        { id: '2-1', name: 'Pipes & Fittings', categoryId: '2', visitCharge: 300 },
-        { id: '2-2', name: 'Tap Installation', categoryId: '2', visitCharge: 250 },
-        // { id: '2-3', name: 'Drain Cleaning', categoryId: '2', visitCharge: 350 },
-        // { id: '2-4', name: 'Leak Repairs', categoryId: '2', visitCharge: 200 },
-        // { id: '2-5', name: 'Water Tank Installation', categoryId: '2', visitCharge: 800 },
-        // { id: '2-6', name: 'Bathroom Fittings', categoryId: '2', visitCharge: 400 },
-        // { id: '2-7', name: 'Kitchen Plumbing', categoryId: '2', visitCharge: 450 },
-      ]
-    },
-  ]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [showAddCategory, setShowAddCategory] = useState(false);
   const [showAddSubcategory, setShowAddSubcategory] = useState<string | null>(null);
@@ -55,104 +35,171 @@ const Categories: React.FC = () => {
   const [editSubcategoryName, setEditSubcategoryName] = useState('');
   const [editSubcategoryCharge, setEditSubcategoryCharge] = useState('');
 
+  // Fetch categories on component mount
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  const fetchCategories = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const response = await fetch(`${API.base || 'http://localhost:5001'}/api/categories`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch categories');
+      }
+      const data = await response.json();
+      setCategories(data);
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Unknown error';
+      setError(errorMsg);
+      console.error('Error fetching categories:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Add Category
-  const addCategory = () => {
+  const addCategory = async () => {
     if (newCategoryName.trim()) {
-      const newCategory: Category = {
-        id: Date.now().toString(),
-        name: newCategoryName.trim(),
-        subcategories: []
-      };
-      setCategories([...categories, newCategory]);
-      setNewCategoryName('');
-      setShowAddCategory(false);
+      try {
+        const response = await fetch(`${API.base || 'http://localhost:5001'}/api/categories`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: newCategoryName.trim() })
+        });
+        if (!response.ok) {
+          throw new Error('Failed to add category');
+        }
+        const newCategory = await response.json();
+        setCategories([...categories, newCategory]);
+        setNewCategoryName('');
+        setShowAddCategory(false);
+      } catch (err) {
+        console.error('Error adding category:', err);
+        alert('Failed to add category');
+      }
     }
   };
 
   // Add Subcategory
-  const addSubcategory = (categoryId: string) => {
-    if (newSubcategoryName.trim()) {
-      const newSubcategory: Subcategory = {
-        id: Date.now().toString(),
-        name: newSubcategoryName.trim(),
-        categoryId,
-        visitCharge: parseInt(newSubcategoryCharge) || 0,
-      };
-      setCategories(categories.map(cat =>
-        cat.id === categoryId
-          ? { ...cat, subcategories: [...cat.subcategories, newSubcategory] }
-          : cat
-      ));
+  const addSubcategory = async (categoryId: string | undefined) => {
+    if (!categoryId || !newSubcategoryName.trim()) return;
+    try {
+      const response = await fetch(`${API.base || 'http://localhost:5001'}/api/categories/${categoryId}/subcategories`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newSubcategoryName.trim(),
+          visitCharge: parseInt(newSubcategoryCharge) || 0
+        })
+      });
+      if (!response.ok) {
+        throw new Error('Failed to add subcategory');
+      }
+      const updatedCategory = await response.json();
+      setCategories(categories.map(cat => cat._id === categoryId ? updatedCategory : cat));
       setNewSubcategoryName('');
       setNewSubcategoryCharge('');
       setShowAddSubcategory(null);
+    } catch (err) {
+      console.error('Error adding subcategory:', err);
+      alert('Failed to add subcategory');
     }
   };
 
   // Update Category
-  const updateCategory = (categoryId: string) => {
-    if (editCategoryName.trim()) {
-      setCategories(categories.map(cat =>
-        cat.id === categoryId
-          ? { ...cat, name: editCategoryName.trim() }
-          : cat
-      ));
+  const updateCategory = async (categoryId: string | undefined) => {
+    if (!categoryId || !editCategoryName.trim()) return;
+    try {
+      const response = await fetch(`${API.base || 'http://localhost:5001'}/api/categories/${categoryId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: editCategoryName.trim() })
+      });
+      if (!response.ok) {
+        throw new Error('Failed to update category');
+      }
+      const updatedCategory = await response.json();
+      setCategories(categories.map(cat => cat._id === categoryId ? updatedCategory : cat));
       setEditingCategory(null);
       setEditCategoryName('');
+    } catch (err) {
+      console.error('Error updating category:', err);
+      alert('Failed to update category');
     }
   };
 
   // Update Subcategory
-  const updateSubcategory = (categoryId: string, subcategoryId: string) => {
-    if (editSubcategoryName.trim()) {
-      setCategories(categories.map(cat =>
-        cat.id === categoryId
-          ? {
-              ...cat,
-              subcategories: cat.subcategories.map(sub =>
-                sub.id === subcategoryId
-                  ? { ...sub, name: editSubcategoryName.trim(), visitCharge: parseInt(editSubcategoryCharge) || 0 }
-                  : sub
-              )
-            }
-          : cat
-      ));
+  const updateSubcategory = async (categoryId: string | undefined, subcategoryId: string | undefined) => {
+    if (!categoryId || !subcategoryId || !editSubcategoryName.trim()) return;
+    try {
+      const response = await fetch(`${API.base || 'http://localhost:5001'}/api/categories/${categoryId}/subcategories/${subcategoryId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editSubcategoryName.trim(),
+          visitCharge: parseInt(editSubcategoryCharge) || 0
+        })
+      });
+      if (!response.ok) {
+        throw new Error('Failed to update subcategory');
+      }
+      const updatedCategory = await response.json();
+      setCategories(categories.map(cat => cat._id === categoryId ? updatedCategory : cat));
       setEditingSubcategory(null);
       setEditSubcategoryName('');
       setEditSubcategoryCharge('');
+    } catch (err) {
+      console.error('Error updating subcategory:', err);
+      alert('Failed to update subcategory');
     }
   };
 
   // Delete Category
-  const deleteCategory = (categoryId: string) => {
-    if (confirm('Are you sure you want to delete this category and all its subcategories?')) {
-      setCategories(categories.filter(cat => cat.id !== categoryId));
+  const deleteCategory = async (categoryId: string | undefined) => {
+    if (!categoryId || !confirm('Are you sure you want to delete this category and all its subcategories?')) return;
+    try {
+      const response = await fetch(`${API.base || 'http://localhost:5001'}/api/categories/${categoryId}`, {
+        method: 'DELETE'
+      });
+      if (!response.ok) {
+        throw new Error('Failed to delete category');
+      }
+      setCategories(categories.filter(cat => cat._id !== categoryId));
+    } catch (err) {
+      console.error('Error deleting category:', err);
+      alert('Failed to delete category');
     }
   };
 
   // Delete Subcategory
-  const deleteSubcategory = (categoryId: string, subcategoryId: string) => {
-    if (confirm('Are you sure you want to delete this subcategory?')) {
-      setCategories(categories.map(cat =>
-        cat.id === categoryId
-          ? {
-              ...cat,
-              subcategories: cat.subcategories.filter(sub => sub.id !== subcategoryId)
-            }
-          : cat
-      ));
+  const deleteSubcategory = async (categoryId: string | undefined, subcategoryId: string | undefined) => {
+    if (!categoryId || !subcategoryId || !confirm('Are you sure you want to delete this subcategory?')) return;
+    try {
+      const response = await fetch(`${API.base || 'http://localhost:5001'}/api/categories/${categoryId}/subcategories/${subcategoryId}`, {
+        method: 'DELETE'
+      });
+      if (!response.ok) {
+        throw new Error('Failed to delete subcategory');
+      }
+      const updatedCategory = await response.json();
+      setCategories(categories.map(cat => cat._id === categoryId ? updatedCategory : cat));
+    } catch (err) {
+      console.error('Error deleting subcategory:', err);
+      alert('Failed to delete subcategory');
     }
   };
 
   // Start Edit Category
   const startEditCategory = (category: Category) => {
-    setEditingCategory(category.id);
+    setEditingCategory(category._id || null);
     setEditCategoryName(category.name);
   };
 
   // Start Edit Subcategory
   const startEditSubcategory = (subcategory: Subcategory) => {
-    setEditingSubcategory(subcategory.id);
+    setEditingSubcategory(subcategory._id || null);
     setEditSubcategoryName(subcategory.name);
     setEditSubcategoryCharge(subcategory.visitCharge?.toString() || '');
   };
@@ -170,6 +217,21 @@ const Categories: React.FC = () => {
           Add Category
         </button>
       </div>
+
+      {/* Error Message */}
+      {error && (
+        <div className="p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
+          Error: {error}
+          <button onClick={fetchCategories} className="ml-4 underline font-semibold">Retry</button>
+        </div>
+      )}
+
+      {/* Loading State */}
+      {loading && (
+        <div className="text-center py-8">
+          <p className="text-gray-500">Loading categories...</p>
+        </div>
+      )}
 
       {/* Add Category Modal */}
       {showAddCategory && (
@@ -247,11 +309,18 @@ const Categories: React.FC = () => {
         </div>
       )}
 
+      {/* Categories List */}
+      {!loading && categories.length === 0 && (
+        <div className="text-center py-8 bg-gray-50 rounded-lg">
+          <p className="text-gray-500">No categories found. Click "Add Category" to create one.</p>
+        </div>
+      )}
+
       <div className="space-y-6">
-        {categories.map((category) => (
-          <div key={category.id} className="bg-white rounded-lg shadow-md p-6">
+        {!loading && categories.map((category) => (
+          <div key={category._id} className="bg-white rounded-lg shadow-md p-6">
             <div className="flex items-center justify-between mb-4">
-              {editingCategory === category.id ? (
+              {editingCategory === category._id ? (
                 <div className="flex items-center gap-3 flex-1">
                   <input
                     type="text"
@@ -260,7 +329,7 @@ const Categories: React.FC = () => {
                     className="flex-1 p-2 border border-gray-300 rounded-lg"
                   />
                   <button
-                    onClick={() => updateCategory(category.id)}
+                    onClick={() => updateCategory(category._id)}
                     className="p-2 text-white rounded-lg"
                     style={{ backgroundColor: '#05f51d' }}
                   >
@@ -287,13 +356,13 @@ const Categories: React.FC = () => {
                       <Edit2 className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => deleteCategory(category.id)}
+                      onClick={() => deleteCategory(category._id)}
                       className="p-2 text-gray-600 hover:text-red-600"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => setShowAddSubcategory(category.id)}
+                      onClick={() => setShowAddSubcategory(category._id || null)}
                       className="px-3 py-1 text-sm rounded-lg text-white"
                       style={{ backgroundColor: '#05f51d' }}
                     >
@@ -307,8 +376,8 @@ const Categories: React.FC = () => {
             {/* Subcategories */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {category.subcategories.map((subcategory) => (
-                <div key={subcategory.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                  {editingSubcategory === subcategory.id ? (
+                <div key={subcategory._id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                  {editingSubcategory === subcategory._id ? (
                     <div className="flex items-center gap-2 flex-1">
                       <input
                         type="text"
@@ -323,7 +392,7 @@ const Categories: React.FC = () => {
                         className="w-20 p-1 border border-gray-300 rounded"
                       />
                       <button
-                        onClick={() => updateSubcategory(category.id, subcategory.id)}
+                        onClick={() => updateSubcategory(category._id, subcategory._id)}
                         className="p-1 text-white rounded"
                         style={{ backgroundColor: '#05f51d' }}
                       >
@@ -352,7 +421,7 @@ const Categories: React.FC = () => {
                           <Edit2 className="w-3 h-3" />
                         </button>
                         <button
-                          onClick={() => deleteSubcategory(category.id, subcategory.id)}
+                          onClick={() => deleteSubcategory(category._id, subcategory._id)}
                           className="p-1 text-gray-600 hover:text-red-600"
                         >
                           <Trash2 className="w-3 h-3" />

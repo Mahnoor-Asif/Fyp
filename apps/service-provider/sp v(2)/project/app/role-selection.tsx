@@ -11,7 +11,7 @@ import { UserCheck, Briefcase, Store } from 'lucide-react-native';
 
 export default function RoleSelectionScreen() {
   const router = useRouter();
-  const [selectedRole, setSelectedRole] = useState(null);
+    const [selectedRole, setSelectedRole] = useState<string | null>(null);
   const [buttonsDisabled, setButtonsDisabled] = useState(false); // disable other buttons after selection
 
   // Card scale animations
@@ -25,7 +25,7 @@ export default function RoleSelectionScreen() {
   const shopAnimatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: shopScale.value }] }));
 
   // Card press handler
-  const handleCardPress = (role) => {
+  const handleCardPress = (role: string) => {
     setSelectedRole(role);
 
     // Animate selected card

@@ -346,6 +346,10 @@ const styles = StyleSheet.create({
   selectedReason: { backgroundColor: '#f0fff1', borderColor: '#05f51d' },
   reasonText: { fontSize: 14, color: '#333' },
   selectedReasonText: { color: '#05f51d', fontWeight: '600' },
+  reasonsList: {
+    flexGrow: 1,
+    marginBottom: 16,
+  },
   confirmCancelButton: {
     backgroundColor: '#dc2626',
     paddingVertical: 16,

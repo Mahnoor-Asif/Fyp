@@ -17,6 +17,7 @@ export default function JobDetailsScreen() {
   const [jobAccepted, setJobAccepted] = useState(false);
 
   const jobDetails = {
+    
     id: 'J001',
     category: 'Electrical',
     subcategory: 'Wiring',

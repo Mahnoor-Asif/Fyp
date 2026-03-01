@@ -22,12 +22,33 @@ export default function HomeScreen() {
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [manualLocation, setManualLocation] = useState('');
   const [currentAddress, setCurrentAddress] = useState('Fetching your location...');
+  const [activeJobs, setActiveJobs] = useState<any[]>([]);
 
   // 📍 Auto-fetch location
   useEffect(() => {
     fetchCurrentLocation();
   }, []);
+  // 🔍 Fetch active jobs from backend
+  useEffect(() => {
+    fetchActiveJobs();
+    // Refresh every 5 seconds
+    const interval = setInterval(fetchActiveJobs, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
+  const fetchActiveJobs = async () => {
+    try {
+      const response = await fetch('http://192.168.18.20:5000/api/jobs?status=matched');
+      if (response.ok) {
+        const data = await response.json();
+        const jobsArray = Array.isArray(data) ? data : data.data || [];
+        setActiveJobs(jobsArray);
+        console.log('✅ Active jobs fetched:', jobsArray.length);
+      }
+    } catch (error) {
+      console.error('Error fetching active jobs:', error);
+    }
+  };
   const fetchCurrentLocation = async () => {
     try {
       let { status } = await Location.requestForegroundPermissionsAsync();
@@ -136,6 +157,56 @@ export default function HomeScreen() {
           </View>
         </View>
 
+        {/* Active/Accepted Jobs */}
+        {activeJobs.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Active Jobs</Text>
+              <TouchableOpacity onPress={() => fetchActiveJobs()}>
+                <ArrowRight size={20} color="#05f51d" />
+              </TouchableOpacity>
+            </View>
+            {activeJobs.map((job, index) => (
+              <TouchableOpacity
+                key={job._id || index}
+                style={styles.activeJobCard}
+                onPress={() => {
+                  console.log('🎯 Navigating to job tracking for active job:', job._id);
+                  router.push({
+                    pathname: '/job-tracking',
+                    params: {
+                      jobId: job._id,
+                      providerName: job.matchedProviders?.[0]?.name || 'Service Provider',
+                      provider: JSON.stringify(job.matchedProviders?.[0] || {}),
+                      status: 'matched',
+                    },
+                  });
+                }}
+              >
+                <View style={styles.activeJobContent}>
+                  <View style={styles.activeJobHeader}>
+                    <Text style={styles.activeJobTitle}>{job.category} - {job.subcategory}</Text>
+                    <View style={styles.acceptedBadgeSmall}>
+                      <Text style={styles.acceptedBadgeTextSmall}>✓ Accepted</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.activeJobProvider}>
+                    Provider: {job.matchedProviders?.[0]?.name || 'Service Provider'}
+                  </Text>
+                  {job.scheduledDate && (
+                    <Text style={styles.activeJobDate}>
+                      📅 {job.scheduledDate} at {job.scheduledTime || 'TBD'}
+                    </Text>
+                  )}
+                  <View style={styles.activeJobFooter}>
+                    <Text style={styles.viewDetails}>Tap to view details →</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
         {/* Ongoing Jobs */}
         {ongoingJobs.length > 0 && (
           <View style={styles.section}>
@@ -198,7 +269,7 @@ export default function HomeScreen() {
 
       {/* ✅ Book Service Button */}
       <View style={styles.bottomSection}>
-        <TouchableOpacity style={styles.bookServiceButton} onPress={handleShareLocation}>
+        <TouchableOpacity style={styles.bookServiceButton} onPress={() => router.push('/categories')}>
           <Plus size={24} color="#19034d" />
           <Text style={styles.bookServiceText}>Book Service</Text>
         </TouchableOpacity>
@@ -277,4 +348,62 @@ const styles = StyleSheet.create({
   submitLocationButton: { backgroundColor: '#05f51d', paddingVertical: 16, borderRadius: 12, alignItems: 'center' },
   submitLocationText: { fontSize: 16, fontWeight: '600', color: '#19034d' },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+
+  // Active Job Card Styles
+  activeJobCard: {
+    backgroundColor: '#f0fff1',
+    borderWidth: 2,
+    borderColor: '#05f51d',
+    borderRadius: 12,
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  activeJobContent: {
+    padding: 16,
+  },
+  activeJobHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  activeJobTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#19034d',
+    flex: 1,
+  },
+  acceptedBadgeSmall: {
+    backgroundColor: '#05f51d',
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+  },
+  acceptedBadgeTextSmall: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  activeJobProvider: {
+    fontSize: 13,
+    color: '#666',
+    marginBottom: 6,
+    fontWeight: '500',
+  },
+  activeJobDate: {
+    fontSize: 13,
+    color: '#05f51d',
+    marginBottom: 8,
+    fontWeight: '500',
+  },
+  activeJobFooter: {
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#05f51d',
+  },
+  viewDetails: {
+    fontSize: 12,
+    color: '#05f51d',
+    fontWeight: '600',
+  },
 });

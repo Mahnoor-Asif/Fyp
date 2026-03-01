@@ -34,11 +34,13 @@ export default function ChangePassword() {
 
   // Timer for OTP resend
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval> | undefined;
     if (timer > 0) {
       interval = setInterval(() => setTimer(t => t - 1), 1000);
     }
-    return () => clearInterval(interval);
+    return () => {
+      if (interval !== undefined) clearInterval(interval);
+    };
   }, [timer]);
 
   const handleSetPassword = async () => {

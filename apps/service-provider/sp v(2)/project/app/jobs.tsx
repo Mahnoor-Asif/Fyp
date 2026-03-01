@@ -1,22 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  TouchableOpacity,
   ScrollView,
-  SafeAreaView,
+  TouchableOpacity,
+  Image,
   Alert,
   Modal,
+  TextInput,
+  Linking,
+  SafeAreaView,
   ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import { ArrowLeft, X, Bell, CheckCircle } from 'lucide-react-native';
-// import axios from 'axios';
-// import { io } from 'socket.io-client';
-// import { JobCard } from '@/components/JobCard';
+import { useRouter, useFocusEffect } from 'expo-router';
+import {
+  ArrowLeft,
+  Star,
+  Phone,
+  MessageCircle,
+  MapPin,
+  Clock,
+  X,
+  CircleCheck as CheckCircle,
+  RefreshCw,
+  Bell,
+} from 'lucide-react-native';
 
-// Job interface
 interface Job {
   id: string;
   category: string;
@@ -24,11 +34,25 @@ interface Job {
   description: string;
   location: string;
   customerName: string;
+  customerEmail?: string;
+  customerPhone?: string;
+  customerCity?: string;
   price: number;
   photos: string[];
-  time?: string;
-  date?: string | null;
+  bookingType?: string;
+  scheduledDate?: string;
+  scheduledTime?: string;
 }
+
+const cancelReasons = [
+  'Change of plan',
+  'Found another provider',
+  'Provider is late',
+  'Wrong location',
+  'Emergency came up',
+  'Price too high',
+  'Other',
+];
 
 export default function JobsScreen() {
   const router = useRouter();
@@ -38,148 +62,241 @@ export default function JobsScreen() {
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [selectedCancelReason, setSelectedCancelReason] = useState<string | null>(null);
+  const focusCheckRef = useRef<NodeJS.Timeout | null>(null);
 
-  const cancelReasons = [
-    'Change of plan',
-    'Found another provider',
-    'Provider is late',
-    'Wrong location',
-    'Emergency came up',
-    'Price too high',
-    'Other',
-  ];
+  const fetchJobs = async () => {
+    try {
+      console.log(' Fetching jobs from: http://192.168.18.20:5004/api/jobs');
 
-  // 🟡 Dummy data
-  const dummyJobs: Job[] = [
-    {
-      id: '1',
-      category: 'Electrician',
-      subcategory: 'Fan Installation',
-      description: 'Install ceiling fan in bedroom',
-      location: 'Main Road Airport society',
-      customerName: 'Hajra Rizwan',
-      price: 500,
-      photos: [],
-      date: '2025-11-12',
-      time: '2:30 PM',
-    },
-    {
-      id: '2',
-      category: 'Plumber',
-      subcategory: 'Pipe Leak Fix',
-      description: 'Fix water leakage under kitchen sink',
-      location: 'House 25, G-9/3, Islamabad',
-      customerName: 'Fatima Noor',
-      price: 500,
-      photos: [],
-      date: '2025-11-13',
-      time: '11:00 AM',
-    },
-  ];
+      const response = await fetch('http://192.168.18.20:5004/api/jobs');
+      const data = await response.json();
+      console.log(' Total jobs fetched:', data.data?.length || 0);
 
-  useEffect(() => {
-    setTimeout(() => {
-      setIncomingJobs(dummyJobs);
+      let jobsArray = [];
+      if (data.data && Array.isArray(data.data)) {
+        jobsArray = data.data;
+      } else if (Array.isArray(data)) {
+        jobsArray = data;
+      }
+
+      if (jobsArray.length > 0) {
+        const formattedJobs = jobsArray.map((job: any) => ({
+          id: job._id || job.id,
+          category: job.category || '',
+          subcategory: job.subcategory || '',
+          description: job.description || '',
+          location: job.location || job.address || '',
+          customerName: job.customerName || job.name || '',
+          customerEmail: job.customerEmail || job.email || '',
+          customerPhone: job.customerPhone || job.phone || '',
+          customerCity: job.customerCity || '',
+          price: job.price || job.amount || 0,
+          bookingType: job.bookingType || 'now',
+          scheduledDate: job.scheduledDate || job.scheduleDate || '',
+          scheduledTime: job.scheduledTime || job.scheduleTime || '',
+          photos: job.photos || [],
+        }));
+        console.log(' Jobs loaded:', formattedJobs.length);
+        setIncomingJobs(formattedJobs);
+        setError(null);
+      } else {
+        setIncomingJobs([]);
+        setError(null);
+      }
       setLoading(false);
-    }, 1000);
-  }, []);
-
-  // Job actions
-  const handleJobAction = (action: string, jobId: string) => {
-    const job = incomingJobs.find((j) => j.id === jobId);
-
-    switch (action) {
-      case 'accept':
-        Alert.alert('Job Accepted', `You accepted job: ${job?.subcategory}`);
-        router.push({
-          pathname: '/job-tracking',
-          params: { job: JSON.stringify(job) },
-        });
-        break;
-
-      case 'reject':
-        Alert.alert('Job Rejected', `You rejected job: ${job?.subcategory}`);
-        setIncomingJobs((prev) => prev.filter((j) => j.id !== jobId));
-        break;
-
-      case 'viewDetails':
-        Alert.alert('Job Details', `Viewing details for ${job?.subcategory}`);
-        break;
-
-      case 'chat':
-        router.push('/chat');
-        break;
-
-      default:
-        break;
+    } catch (error) {
+      console.error('Error fetching jobs:', error);
+      setError('Failed to load jobs');
+      setLoading(false);
     }
   };
 
-  // Cancel modal
-  const handleCancelJob = (job: Job) => {
-    setSelectedJob(job);
-    setShowCancelModal(true);
-  };
+  useEffect(() => {
+    let isMounted = true;
+    fetchJobs();
 
-  const selectCancelReason = (reason: string) => {
-    setSelectedCancelReason((prev) => (prev === reason ? null : reason));
+    const interval = setInterval(() => {
+      if (isMounted) {
+        fetchJobs();
+      }
+    }, 10000);
+
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, []);
+
+  useFocusEffect(
+    React.useCallback(() => {
+      if (focusCheckRef.current) {
+        clearTimeout(focusCheckRef.current);
+      }
+      
+      focusCheckRef.current = setTimeout(() => {
+        fetchJobs();
+      }, 500);
+      
+      return () => {
+        if (focusCheckRef.current) {
+          clearTimeout(focusCheckRef.current);
+        }
+      };
+    }, [])
+  );
+
+  const acceptJob = async (job: Job) => {
+    try {
+      const response = await fetch(http://192.168.18.20:5004/api/jobs//respond, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          providerId: 'provider-' + Date.now(),
+          providerName: 'Service Provider',
+          providerPhone: '+92 300 1234567',
+          providerRating: 5,
+          proposedPrice: job.price,
+          action: 'accepted',
+        }),
+      });
+
+      if (response.ok) {
+        setIncomingJobs(prev => prev.filter(j => j.id !== job.id));
+
+        Alert.alert('Job Accepted! ', You accepted: , [
+          {
+            text: 'View Job Details',
+            onPress: () => {
+              router.push({
+                pathname: '/job-tracking',
+                params: {
+                  provider: JSON.stringify({
+                    name: job.customerName,
+                    photo: 'https://via.placeholder.com/150',
+                    rating: 4.5,
+                    reviews: 120,
+                  }),
+                  categories: JSON.stringify([{ name: job.category }]),
+                  subcategories: JSON.stringify([{ name: job.subcategory, category: job.category }]),
+                  bookingType: job.bookingType || 'now',
+                  amount: job.price,
+                  description: job.description,
+                  scheduleDate: job.scheduledDate || '',
+                  scheduleTime: job.scheduledTime || '',
+                },
+              });
+            },
+          },
+        ]);
+      }
+    } catch (error) {
+      Alert.alert('Error', 'Failed to accept job');
+    }
   };
 
   const handleCancelConfirm = () => {
     if (!selectedCancelReason) {
-      Alert.alert('Error', 'Please select a reason for cancellation');
+      Alert.alert('Error', 'Please select a reason');
       return;
     }
 
     setShowCancelModal(false);
-    Alert.alert('Booking Cancelled', `Reason: ${selectedCancelReason}`);
+    Alert.alert('Job Rejected', Reason: );
     setIncomingJobs((prev) => prev.filter((j) => j.id !== selectedJob?.id));
     setSelectedCancelReason(null);
     setSelectedJob(null);
   };
 
-  // ✅ FIXED: renderJobsList now correctly returns content
-  const renderJobsList = () => {
-    if (loading)
+  const renderJobs = () => {
+    if (loading) {
       return <ActivityIndicator size="large" color="#19034d" style={{ marginTop: 50 }} />;
-    if (error)
-      return <Text style={styles.errorText}>{error}</Text>;
+    }
 
     if (incomingJobs.length === 0) {
       return (
         <View style={styles.emptyState}>
           <Text style={styles.emptyTitle}>No incoming jobs</Text>
-          <Text style={styles.emptySubtitle}>New job requests will appear here</Text>
+          <Text style={styles.emptySubtitle}>Waiting for new job requests...</Text>
         </View>
       );
     }
 
     return (
-      <View style={styles.jobsList}>
+      <ScrollView showsVerticalScrollIndicator={false}>
         {incomingJobs.map((job) => (
           <View key={job.id} style={styles.jobCard}>
-            <Text style={styles.jobTitle}>{job.subcategory}</Text>
-            <Text style={styles.jobDetail}>{job.description}</Text>
-            <Text style={styles.jobDetail}>📍 {job.location}</Text>
-            <Text style={styles.jobDetail}>👤 {job.customerName}</Text>
-            <Text style={styles.jobPrice}>PKR {job.price}</Text>
+            <View style={styles.jobCardHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.jobSubcategory}>{job.subcategory || 'Service'}</Text>
+                <Text style={styles.jobCategory}>{job.category || 'General'}</Text>
+              </View>
+              <View style={styles.priceContainer}>
+                <Text style={styles.priceLabel}>PKR</Text>
+                <Text style={styles.jobPrice}>{job.price || 0}</Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.customerSection}>
+              <Text style={styles.sectionLabel}>Customer Details</Text>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Name:</Text>
+                <Text style={styles.infoValue}>{job.customerName || 'N/A'}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Email:</Text>
+                <Text style={styles.infoValue}>{job.customerEmail || 'N/A'}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Phone:</Text>
+                <Text style={styles.infoValue}>{job.customerPhone || 'N/A'}</Text>
+              </View>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Location:</Text>
+                <Text style={styles.infoValue}>{job.location || 'N/A'}</Text>
+              </View>
+            </View>
+
+            <View style={styles.descriptionBox}>
+              <Text style={styles.descriptionLabel}>Job Description</Text>
+              <Text style={styles.jobDescription}>{job.description}</Text>
+            </View>
+
+            {job.bookingType === 'scheduled' ? (
+              <View style={styles.scheduledInfo}>
+                <Clock size={16} color="#92400e" />
+                <Text style={styles.scheduledLabel}>
+                  {job.scheduledDate} at {job.scheduledTime}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.asapInfo}>
+                <Text style={styles.asapText}> ASAP - Immediate Service</Text>
+              </View>
+            )}
 
             <View style={styles.jobActions}>
               <TouchableOpacity
-                style={[styles.jobButton, { backgroundColor: '#05f51d' }]}
-                onPress={() => handleJobAction('accept', job.id)}>
-                <Text style={styles.jobButtonText}>Accept</Text>
+                style={[styles.jobButton, { backgroundColor: '#3b82f6' }]}
+                onPress={() => acceptJob(job)}
+              >
+                <Text style={styles.jobButtonText}> Accept</Text>
               </TouchableOpacity>
-
               <TouchableOpacity
                 style={[styles.jobButton, { backgroundColor: '#ef4444' }]}
-                onPress={() => handleCancelJob(job)}>
-                <Text style={styles.jobButtonText}>Cancel</Text>
+                onPress={() => {
+                  setSelectedJob(job);
+                  setShowCancelModal(true);
+                }}
+              >
+                <Text style={styles.jobButtonText}> Reject</Text>
               </TouchableOpacity>
             </View>
           </View>
         ))}
-      </View>
+        <View style={{ height: 20 }} />
+      </ScrollView>
     );
   };
 
@@ -190,28 +307,30 @@ export default function JobsScreen() {
           <ArrowLeft size={24} color="#fff" />
         </TouchableOpacity>
         <Text style={styles.title}>Incoming Jobs</Text>
-        <TouchableOpacity onPress={() => router.push('/notifications')} style={styles.headerIcon}>
-          <Bell size={28} color="#fff" />
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity onPress={() => fetchJobs()} style={styles.headerIcon}>
+            <RefreshCw size={24} color="#fff" />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => router.push('/notifications')} style={styles.headerIcon}>
+            <Bell size={28} color="#fff" />
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {renderJobsList()}
-      </ScrollView>
+      <View style={styles.content}>
+        {renderJobs()}
+      </View>
 
-      {/* Cancel Modal */}
-      <Modal visible={showCancelModal} transparent animationType="slide">
+      <Modal visible={showCancelModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Cancel Booking</Text>
+              <Text style={styles.modalTitle}>Reject Job</Text>
               <TouchableOpacity onPress={() => setShowCancelModal(false)}>
                 <X size={24} color="#666" />
               </TouchableOpacity>
             </View>
-
-            <Text style={styles.modalSubtitle}>Select a reason for cancellation:</Text>
-
+            <Text style={styles.modalSubtitle}>Select reason for rejection:</Text>
             <ScrollView style={styles.reasonsList}>
               {cancelReasons.map((reason, i) => (
                 <TouchableOpacity
@@ -220,7 +339,7 @@ export default function JobsScreen() {
                     styles.reasonItem,
                     selectedCancelReason === reason && styles.selectedReason,
                   ]}
-                  onPress={() => selectCancelReason(reason)}
+                  onPress={() => setSelectedCancelReason(reason)}
                 >
                   <Text
                     style={[
@@ -230,13 +349,12 @@ export default function JobsScreen() {
                   >
                     {reason}
                   </Text>
-                  {selectedCancelReason === reason && <CheckCircle size={16} color="#05f51d" />}
+                  {selectedCancelReason === reason && <CheckCircle size={16} color="#3b82f6" />}
                 </TouchableOpacity>
               ))}
             </ScrollView>
-
             <TouchableOpacity style={styles.confirmCancelButton} onPress={handleCancelConfirm}>
-              <Text style={styles.confirmCancelText}>Confirm Cancellation</Text>
+              <Text style={styles.confirmCancelText}>Confirm Rejection</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -245,65 +363,90 @@ export default function JobsScreen() {
   );
 }
 
-// ✅ Styles
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  container: { flex: 1, backgroundColor: '#fff' },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     backgroundColor: '#19034d',
     paddingHorizontal: 20,
-    paddingVertical: 18,
+    paddingVertical: 16,
   },
-  headerIcon: { marginTop: 25 },
-  title: { color: '#FFFFFF', fontSize: 20, fontWeight: '700', marginTop: 25 },
+  headerIcon: { marginTop: 0 },
+  title: { color: '#fff', fontSize: 20, fontWeight: '700' },
   content: { flex: 1, paddingHorizontal: 20, paddingTop: 10 },
-  jobsList: { paddingBottom: 20 },
 
   jobCard: {
-    backgroundColor: '#f3f4f6',
-    borderRadius: 12,
+    backgroundColor: '#f8f9fa',
+    borderRadius: 16,
     padding: 16,
     marginBottom: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: '#3b82f6',
   },
-  jobTitle: { fontSize: 16, fontWeight: '700', color: '#111827' },
-  jobDetail: { fontSize: 14, color: '#4b5563', marginTop: 4 },
-  jobPrice: { fontSize: 15, fontWeight: '700', color: '#19034d', marginTop: 8 },
-  jobActions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
-  jobButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginHorizontal: 4,
-  },
-  jobButtonText: { color: '#fff', fontWeight: '600' },
 
-  emptyState: { alignItems: 'center', paddingVertical: 60 },
-  emptyTitle: { fontSize: 18, fontWeight: '600', color: '#4B5563', marginBottom: 8 },
-  emptySubtitle: { fontSize: 14, color: '#9CA3AF', textAlign: 'center' },
-
-  errorText: { textAlign: 'center', marginTop: 50, color: 'red' },
-
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
-  modalContent: { backgroundColor: '#fff', borderRadius: 20, padding: 24, width: '90%', maxHeight: '80%' },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#19034d' },
-  modalSubtitle: { fontSize: 14, color: '#666', marginVertical: 16 },
-  reasonsList: { marginBottom: 16 },
-  reasonItem: {
+  jobCardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 16,
-    backgroundColor: '#f8f9fa',
-    borderRadius: 8,
-    marginBottom: 8,
+    marginBottom: 12,
   },
-  selectedReason: { backgroundColor: '#f0fff1', borderColor: '#2ecb3eff' },
+
+  jobSubcategory: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#19034d',
+    marginBottom: 4,
+  },
+
+  jobCategory: {
+    fontSize: 12,
+    color: '#3b82f6',
+    fontWeight: '500',
+  },
+
+  priceContainer: { alignItems: 'flex-end' },
+  priceLabel: { fontSize: 10, color: '#666' },
+  jobPrice: { fontSize: 18, fontWeight: '700', color: '#3b82f6' },
+
+  divider: { height: 1, backgroundColor: '#e5e7eb', marginVertical: 12 },
+
+  customerSection: { marginBottom: 12 },
+  sectionLabel: { fontSize: 13, fontWeight: '600', color: '#6b7280', marginBottom: 8 },
+
+  infoRow: { flexDirection: 'row', marginBottom: 6 },
+  infoLabel: { fontSize: 12, color: '#6b7280', fontWeight: '500', width: 60 },
+  infoValue: { fontSize: 12, color: '#333', flex: 1 },
+
+  descriptionBox: { backgroundColor: '#fff', padding: 10, borderRadius: 8, marginVertical: 8 },
+  descriptionLabel: { fontSize: 12, fontWeight: '600', color: '#6b7280', marginBottom: 4 },
+  jobDescription: { fontSize: 13, color: '#333', lineHeight: 18 },
+
+  scheduledInfo: { flexDirection: 'row', backgroundColor: '#fef3c7', padding: 10, borderRadius: 8, marginVertical: 8, alignItems: 'center', gap: 8 },
+  scheduledLabel: { fontSize: 12, fontWeight: '700', color: '#92400e' },
+
+  asapInfo: { backgroundColor: '#dcfce7', padding: 10, borderRadius: 8, marginVertical: 8 },
+  asapText: { fontSize: 12, fontWeight: '700', color: '#1e40af' },
+
+  jobActions: { flexDirection: 'row', gap: 12, marginTop: 12 },
+  jobButton: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
+  jobButtonText: { fontSize: 14, fontWeight: '600', color: '#fff' },
+
+  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyTitle: { fontSize: 18, fontWeight: '600', color: '#19034d', marginBottom: 8 },
+  emptySubtitle: { fontSize: 14, color: '#6b7280' },
+
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.5)', justifyContent: 'center', alignItems: 'center' },
+  modalContent: { backgroundColor: '#fff', borderRadius: 20, padding: 24, width: '90%', maxHeight: '80%' },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  modalTitle: { fontSize: 18, fontWeight: '600', color: '#19034d' },
+  modalSubtitle: { fontSize: 14, color: '#666', marginBottom: 16 },
+  reasonsList: { maxHeight: 300, marginBottom: 20 },
+  reasonItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, backgroundColor: '#f8f9fa', borderRadius: 8, marginBottom: 8, borderWidth: 1, borderColor: 'transparent' },
+  selectedReason: { backgroundColor: '#eff6ff', borderColor: '#60a5fa' },
   reasonText: { fontSize: 14, color: '#333' },
-  selectedReasonText: { color: '#05f51d', fontWeight: '600' },
+  selectedReasonText: { color: '#3b82f6', fontWeight: '600' },
   confirmCancelButton: { backgroundColor: '#dc2626', paddingVertical: 16, borderRadius: 12, alignItems: 'center' },
   confirmCancelText: { fontSize: 16, fontWeight: '600', color: '#fff' },
 });

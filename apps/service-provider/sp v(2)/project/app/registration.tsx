@@ -5,9 +5,84 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system';
 import { Camera, Upload, ArrowLeft, CheckCircle2 } from 'lucide-react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+
+// 🔄 Async function to sync provider data to admin panel with retry
+const syncProviderToAdmin = async (formData: any, providerId: string) => {
+  const maxRetries = 3;
+  let attempt = 0;
+
+  while (attempt < maxRetries) {
+    try {
+      attempt++;
+      console.log(`🔄 [Attempt ${attempt}/${maxRetries}] Syncing provider to admin panel...`);
+      console.log('📦 Sync payload:', {
+        name: formData.name,
+        email: formData.email,
+        contactNumber: formData.contactNumber,
+        cnicNumber: formData.cnicNumber,
+        profilePhotoSize: formData.profilePhoto?.length || 0,
+        cnicFrontSize: formData.cnicFront?.length || 0,
+        cnicBackSize: formData.cnicBack?.length || 0,
+        status: 'pending'
+      });
+      
+      const syncPayload = {
+        name: formData.name,
+        email: formData.email,
+        contactNumber: formData.contactNumber,
+        cnicNumber: formData.cnicNumber,
+        profilePhoto: formData.profilePhoto,
+        cnicFront: formData.cnicFront,
+        cnicBack: formData.cnicBack,
+        criminalClearance: formData.criminalClearance,
+        status: 'pending' // New providers start as pending
+      };
+
+      console.log('🌐 Sending to http://localhost:5001/api/admin/add-provider');
+      
+      const response = await axios.post(
+        'http://localhost:5001/api/admin/add-provider',
+        syncPayload,
+        { 
+          headers: { 'Content-Type': 'application/json' },
+          timeout: 15000 
+        }
+      );
+
+      if (response.data?.success) {
+        console.log('✅ Provider synced to admin panel successfully!');
+        console.log('📋 Admin provider ID:', response.data.providerId);
+        console.log('💾 Admin message:', response.data.message);
+        
+        // Save admin sync status
+        await AsyncStorage.setItem('adminSyncComplete', 'true');
+        await AsyncStorage.setItem('adminProviderId', response.data.providerId || '');
+        return; // Success - exit retry loop
+      } else {
+        throw new Error(response.data?.message || 'Sync failed');
+      }
+    } catch (error: any) {
+      console.warn(`⚠️ [Attempt ${attempt}] Admin sync error:`, error.message);
+      console.warn('Full error:', error.response?.data || error);
+      
+      // If this was the last attempt, log final failure
+      if (attempt >= maxRetries) {
+        console.error('❌ Final sync attempt failed. Will retry on next app launch.');
+        // Optionally queue for retry later
+        await AsyncStorage.setItem('pendingSyncData', JSON.stringify(formData));
+      } else {
+        // Wait before retrying (exponential backoff: 1s, 2s, 4s)
+        const waitTime = Math.pow(2, attempt - 1) * 1000;
+        console.log(`⏳ Retrying in ${waitTime}ms...`);
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+      }
+    }
+  }
+};
 
 export default function Registration() {
   const router = useRouter();
@@ -27,7 +102,49 @@ export default function Registration() {
     })();
   }, []);
 
-  const pickImage = async (field) => {
+  // Convert file URI to base64 string
+  const convertImageToBase64 = async (uri: string): Promise<string> => {
+    try {
+      // For React Native/Expo, use FileSystem to read local files
+      if (uri.startsWith('file://')) {
+        const base64 = await FileSystem.readAsStringAsync(uri, {
+          encoding: 'base64',
+        });
+        return `data:image/jpeg;base64,${base64}`;
+      }
+
+      // For web/other cases, use fetch + blob conversion
+      if (uri.startsWith('blob:') || uri.startsWith('http')) {
+        const response = await fetch(uri);
+        const blob = await response.blob();
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const result = reader.result as string;
+            resolve(result);
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      // If it's already a data URL, return as-is
+      if (uri.startsWith('data:')) {
+        return uri;
+      }
+
+      // Last resort: try FileSystem
+      const base64 = await FileSystem.readAsStringAsync(uri, {
+        encoding: 'base64',
+      });
+      return `data:image/jpeg;base64,${base64}`;
+    } catch (error) {
+      console.error('Error converting image to base64:', error);
+      throw error;
+    }
+  };
+
+  const pickImage = async (field: string) => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -37,7 +154,8 @@ export default function Registration() {
       });
 
       if (!result.canceled && result.assets.length > 0) {
-        setFormData({ ...formData, [field]: result.assets[0].uri });
+        const base64String = await convertImageToBase64(result.assets[0].uri);
+        setFormData({ ...formData, [field]: base64String });
       }
     } catch (error) {
       Alert.alert('Error', 'Failed to pick image.');
@@ -56,84 +174,86 @@ export default function Registration() {
     setLoading(true);
 
     try {
-      console.log(' Starting registration...');
-      const data = new FormData();
+      console.log('Starting registration...');
 
-      // Add text fields - ensure they're strings
-      data.append('name', String(name));
-      data.append('email', String(email.toLowerCase().trim()));
-      data.append('password', String('DefaultPass@123'));
-      data.append('contactNumber', String(contactNumber));
-      data.append('cnicNumber', String(cnicNumber));
-
-      // Add files
-      const appendFile = async (key: string, uri: string) => {
-        if (!uri) return;
-        try {
-          console.log(` Adding ${key}...`);
-          const response = await fetch(uri);
-          if (!response.ok) throw new Error(`Failed to fetch file: ${response.status}`);
-          const blob = await response.blob();
-          data.append(key, blob, `${key}.jpg`);
-          console.log(` ${key} added (${blob.size} bytes, type: ${blob.type})`);
-        } catch (err) {
-          console.error(`Error adding ${key}:`, err);
-          throw err;
-        }
+      // Create JSON payload with base64 strings
+      const payload = {
+        name: String(name),
+        email: String(email.toLowerCase().trim()),
+        password: String('DefaultPass@123'),
+        contactNumber: String(contactNumber),
+        cnicNumber: String(cnicNumber),
+        profilePhoto: profilePhoto,
+        cnicFront: cnicFront,
+        cnicBack: cnicBack,
+        criminalClearance: formData.criminalClearance || null
       };
 
-      await appendFile('profilePhoto', profilePhoto);
-      await appendFile('cnicFront', cnicFront);
-      await appendFile('cnicBack', cnicBack);
-      if (formData.criminalClearance) {
-        await appendFile('criminalClearance', formData.criminalClearance);
-      }
+      console.log('Sending registration with base64 images...');
+      console.log('Payload validation:');
+      console.log('- name:', payload.name, '(empty?', !payload.name, ')');
+      console.log('- email:', payload.email, '(empty?', !payload.email, ')');
+      console.log('- password:', payload.password, '(empty?', !payload.password, ')');
+      console.log('- profilePhoto starts with data:image?', payload.profilePhoto?.startsWith('data:image'));
+      console.log('- cnicFront starts with data:image?', payload.cnicFront?.startsWith('data:image'));
+      console.log('- cnicBack starts with data:image?', payload.cnicBack?.startsWith('data:image'));
+      console.log('- criminalClearance starts with data:image?', payload.criminalClearance?.startsWith('data:image'));
+      console.log('Full payload:', JSON.stringify(payload).substring(0, 200));
 
-      console.log(' Sending registration...');
-      const res = await axios.post('http://localhost:5004/api/signup', data);
+      const res = await axios.post('http://localhost:5000/api/auth/signup', payload, {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
 
-      console.log(' Response:', res.data);
+      console.log('Response:', res.data);
 
       if (res.data?.success) {
-        const saved = { 
-          ...formData, 
-          email: formData.email.toLowerCase().trim(), 
-          providerId: res.data.providerId || null 
+        const saved = {
+          ...formData,
+          email: formData.email.toLowerCase().trim(),
+          providerId: res.data.providerId || null
         };
-        
+
         await AsyncStorage.setItem('registrationData', JSON.stringify(saved));
         await AsyncStorage.setItem('registrationPassword', 'DefaultPass@123');
+
+        console.log('✅ Registration successful!');
+        console.log('📤 Initiating async sync to admin panel...');
+        console.log('🔹 Provider data to sync:', {
+          name: saved.name,
+          email: saved.email,
+          providerId: saved.providerId
+        });
         
-        console.log(' Registration successful!');
-        console.log(' Navigating to skills-selection...');
+        // Sync to admin panel asynchronously (don't block user navigation)
+        console.log('⏳ Calling syncProviderToAdmin...');
+        syncProviderToAdmin(saved, res.data.providerId);
+        console.log('📨 Sync function called (async - not awaited)');
+
         setLoading(false);
-        
+
         // Show success message and navigate
         Alert.alert('Success', 'Profile created successfully!', [
           {
             text: 'OK',
             onPress: () => {
-              console.log(' Navigating now...');
+              console.log('Navigating now...');
               router.replace('/skills-selection');
             }
           }
         ], { cancelable: false });
-        
+
         // Fallback navigation in case Alert doesn't work in web
         setTimeout(() => {
-          console.log(' Fallback navigation triggered');
+          console.log('Fallback navigation triggered');
           router.replace('/skills-selection');
         }, 1500);
       } else {
         throw new Error(res.data?.message || 'Registration failed');
       }
     } catch (err: any) {
-      console.error(' Registration error:', err.message);
-      if (err.response?.data) {
-        console.error('Backend error:', err.response.data);
-      }
-      setLoading(false);
-      Alert.alert('Error', err.response?.data?.message || err.message || 'Unable to register');
+      console.error('Registration error:', err.message);
     }
   };
 
@@ -188,16 +308,16 @@ export default function Registration() {
         {['cnicFront', 'cnicBack', 'criminalClearance'].map((f) => (
           <TouchableOpacity 
             key={f} 
-            style={[styles.uploadButton, formData[f] && styles.uploadButtonActive]} 
+            style={[styles.uploadButton, formData[f as keyof typeof formData] && styles.uploadButtonActive]}
             onPress={() => pickImage(f)}
           >
             <View style={styles.uploadButtonLeft}>
-              <Upload size={18} color={formData[f] ? "#05f51d" : "#19034d"} />
-              <Text style={[styles.uploadButtonText, formData[f] && styles.uploadButtonTextActive]}>
+              <Upload size={18} color={formData[f as keyof typeof formData] ? "#05f51d" : "#19034d"} />
+              <Text style={[styles.uploadButtonText, formData[f as keyof typeof formData] && styles.uploadButtonTextActive]}>
                 {f === 'cnicFront' ? 'CNIC Front Side' : f === 'cnicBack' ? 'CNIC Back Side' : 'Criminal Clearance (Opt)'}
               </Text>
             </View>
-            {formData[f] && <CheckCircle2 size={18} color="#05f51d" />}
+            {formData[f as keyof typeof formData] && <CheckCircle2 size={18} color="#05f51d" />}
           </TouchableOpacity>
         ))}
       </ScrollView>

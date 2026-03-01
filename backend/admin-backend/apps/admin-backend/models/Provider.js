@@ -19,8 +19,11 @@ const providerSchema = new mongoose.Schema({
   },
   rating: { type: Number, default: 0 },
   jobsCompleted: { type: Number, default: 0 },
-  createdAt: { type: Date, default: Date.now },
-  updatedAt: { type: Date, default: Date.now },
+  otp: { type: String, default: null },
+  otpExpiry: { type: Date, default: null },
+  isVerified: { type: Boolean, default: false },
+  approvalOTP: { type: String, default: null },
+  approvalOTPExpiry: { type: Date, default: null },
 });
 
 const Provider =

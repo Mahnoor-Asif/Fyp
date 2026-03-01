@@ -11,7 +11,7 @@ type Step = 'password' | 'otp' | 'verify';
 // Use your PC IP instead of localhost
 // ---------------------------
 const API = axios.create({
-  baseURL: 'http://192.168.18.20:5004/api', // ✅ PC IP here
+  baseURL: 'http://localhost:5004/api', // ✅ Service Provider Backend (service-pp-backend)
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -31,7 +31,14 @@ export default function PasswordSetup() {
     const loadEmail = async () => {
       try {
         const savedEmail = await AsyncStorage.getItem('registrationEmail');
-        if (savedEmail) setEmail(savedEmail);
+        if (savedEmail) {
+          setEmail(savedEmail);
+          console.log('✅ Email loaded from registration:', savedEmail);
+        } else {
+          console.error('❌ No registered email found in AsyncStorage');
+          Alert.alert('Error', 'No registered email found. Please complete registration first.');
+          router.replace('/registration');
+        }
       } catch (err) {
         console.error('Error loading email:', err);
       }
@@ -41,11 +48,13 @@ export default function PasswordSetup() {
 
   // OTP countdown timer
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval> | undefined;
     if (timer > 0) {
       interval = setInterval(() => setTimer(t => t - 1), 1000);
     }
-    return () => clearInterval(interval);
+    return () => {
+      if (interval !== undefined) clearInterval(interval);
+    };
   }, [timer]);
 
   // ---------------------------
@@ -59,13 +68,15 @@ export default function PasswordSetup() {
 
     setLoading(true);
     try {
-      await API.post('/send-otp', { email });
-      Alert.alert('Success', 'OTP has been sent to your email.');
+      console.log('📧 Sending OTP to email:', email);
+      const response = await API.post('/send-otp', { email });
+      console.log('✅ OTP sent successfully:', response.data);
+      Alert.alert('Success', `✅ Verification Code Sent\n\nWe sent a code to:\n\n${email}\n\nCheck your email and enter the code below.`);
       setStep('otp');
       setTimer(600); // 10 minutes
     } catch (err: any) {
       console.error('Error sending OTP:', err);
-      Alert.alert('Error', err.response?.data?.message || 'Failed to send OTP');
+      Alert.alert('Error', err.response?.data?.message || 'Failed to send OTP. Please try again.');
     } finally {
       setLoading(false);
     }

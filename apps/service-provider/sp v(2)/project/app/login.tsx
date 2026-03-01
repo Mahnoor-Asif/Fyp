@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Mail, Lock, Eye, EyeOff, ArrowLeft } from 'lucide-react-native';
@@ -11,6 +11,49 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Load email and password from storage on component mount
+  useEffect(() => {
+    const loadStoredData = async () => {
+      try {
+        // First check for OTP verification credentials (loginEmail/loginPassword)
+        const loginEmail = await AsyncStorage.getItem('loginEmail');
+        const loginPassword = await AsyncStorage.getItem('loginPassword');
+        
+        if (loginEmail && loginPassword) {
+          console.log('[LOGIN] Pre-filling from OTP verification:', loginEmail);
+          setEmail(loginEmail);
+          setPassword(loginPassword);
+          // Clear these after using so they don't persist forever
+          setTimeout(() => {
+            AsyncStorage.removeItem('loginEmail');
+            AsyncStorage.removeItem('loginPassword');
+          }, 5000);
+          return;
+        }
+        
+        // Fall back to registration flow credentials
+        const registrationData = await AsyncStorage.getItem('registrationData');
+        const setupPassword = await AsyncStorage.getItem('setupPassword');
+
+        if (registrationData) {
+          const parsed = JSON.parse(registrationData);
+          console.log('[LOGIN] Pre-filling email from registration:', parsed.email);
+          setEmail(parsed.email || '');
+        }
+
+        // Autofill password if available
+        if (setupPassword) {
+          console.log('[LOGIN] Pre-filling password from setup');
+          setPassword(setupPassword);
+        }
+      } catch (error) {
+        console.error('[LOGIN] Error loading stored data:', error);
+      }
+    };
+
+    loadStoredData();
+  }, []);
+
   const handleLogin = () => {
     if (!email || !password) {
       Alert.alert('Error', 'Please fill in all fields');
@@ -21,7 +64,7 @@ export default function LoginScreen() {
     // Real login
     (async () => {
       try {
-        const res = await fetch('http://localhost:5004/api/login', {
+        const res = await fetch('http://localhost:5000/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: email.toLowerCase().trim(), password })
@@ -31,13 +74,17 @@ export default function LoginScreen() {
           setLoading(false);
           return Alert.alert('Login failed', data.message || 'Invalid credentials');
         }
-        await AsyncStorage.setItem('providerSession', JSON.stringify(data.provider));
-        Alert.alert('Success', 'You are now logged in!', [
-          {
-            text: 'OK',
-            onPress: () => router.replace('/dashboard')
-          }
-        ]);
+        
+        // Store user session
+        await AsyncStorage.setItem('providerSession', JSON.stringify(data.user));
+        await AsyncStorage.setItem('loginEmail', '');
+        await AsyncStorage.setItem('loginPassword', '');
+        
+        console.log('[LOGIN] Login successful, navigating to dashboard');
+        
+        // Navigate to dashboard without alert for faster UX
+        setLoading(false);
+        router.replace('/dashboard');
       } catch (err) {
         console.error('Login error', err);
         setLoading(false);

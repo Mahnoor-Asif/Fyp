@@ -77,8 +77,9 @@ export default function HelpSupport() {
       }
     } catch (err) {
       setLoading(false);
-      console.error(' Error submitting complaint:', err);
-      Alert.alert('Error', err.response?.data?.message || err.message || 'Failed to submit complaint. Please try again.');
+      const error = err as any;
+      console.error('❌ Error submitting complaint:', err);
+      Alert.alert('Error', error.response?.data?.message || error.message || 'Failed to submit complaint. Please try again.');
     }
   };
 

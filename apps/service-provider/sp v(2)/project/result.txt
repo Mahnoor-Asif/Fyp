@@ -1,0 +1,14 @@
+﻿File has 571 lines
+063:   };
+064: 
+065:   // OTP countdown timer
+066:   useEffect(() => {
+067:     let interval: NodeJS.Timeout;
+068:     if (timer > 0) {
+069:       interval = setInterval(() => setTimer(t => t - 1), 1000);
+070:     }
+071:     return () => clearInterval(interval);
+072:   }, [timer]);
+073: 
+074:   // Send OTP to registered email
+075:   const sendOtp = async (emailToUse: string) => {

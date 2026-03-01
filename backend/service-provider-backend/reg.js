@@ -7,13 +7,29 @@ console.log("✅ reg.js OTP routes loaded");
 // Temporary in-memory store for OTPs
 const otpStore = {}; // { email: { otp, expiresAt } }
 
-// Configure mail transporter
+// Configure mail transporter with proper Gmail OAuth2 support
 const transporter = nodemailer.createTransport({
   service: "gmail",
   auth: {
     user: process.env.EMAIL_USER || "hajrar@beingagilist.com",
-    pass: process.env.EMAIL_PASS || "bcnmiasutwglxszs", // ⚠️ Use App Password ideally
+    pass: process.env.EMAIL_PASS || "bcnmiasutwglxszs",
   },
+  pool: true,
+  maxConnections: 1,
+  maxMessages: 100,
+  rateDelta: 1000,
+  rateLimit: 3,
+});
+
+// Test the email configuration on startup
+transporter.verify((error, success) => {
+  if (error) {
+    console.error("❌ Email transporter error:", error.message);
+    console.error("   Ensure EMAIL_USER and EMAIL_PASS are correct in .env");
+    console.error("   For Gmail: Use an App Password if 2FA is enabled");
+  } else if (success) {
+    console.log("✅ Email transporter connected and ready");
+  }
 });
 
 // Generate a random 6-digit OTP
@@ -46,12 +62,15 @@ router.post("/send-otp", async (req, res) => {
   };
 
   try {
-    await transporter.sendMail(mailOptions);
-    console.log(`OTP sent to ${email}: ${otp}`);
-    res.json({ success: true, message: "OTP sent successfully" });
+    console.log(`📧 Sending OTP to ${email}...`);
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`✅ OTP sent successfully to ${email}: ${otp}`);
+    console.log(`   Response: ${info.response}`);
+    res.json({ success: true, message: "OTP sent successfully", email });
   } catch (error) {
-    console.error("Email send failed:", error);
-    res.status(500).json({ success: false, message: "Failed to send OTP" });
+    console.error(`❌ Email send failed for ${email}:`, error.message);
+    console.error("   Error details:", error);
+    res.status(500).json({ success: false, message: "Failed to send OTP", error: error.message });
   }
 });
 
@@ -94,12 +113,15 @@ router.post("/resend-otp", async (req, res) => {
   };
 
   try {
-    await transporter.sendMail(mailOptions);
-    console.log(`Resent OTP for ${email}: ${otp}`);
-    res.json({ success: true, message: "OTP resent successfully" });
+    console.log(`📧 Resending OTP to ${email}...`);
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`✅ Resent OTP successfully to ${email}: ${otp}`);
+    console.log(`   Response: ${info.response}`);
+    res.json({ success: true, message: "OTP resent successfully", email });
   } catch (error) {
-    console.error("Email resend failed:", error);
-    res.status(500).json({ success: false, message: "Failed to resend OTP" });
+    console.error(`❌ Email resend failed for ${email}:`, error.message);
+    console.error("   Error details:", error);
+    res.status(500).json({ success: false, message: "Failed to resend OTP", error: error.message });
   }
 });
 

@@ -17,19 +17,25 @@ interface Subcategory {
 
 export default function SubcategoriesScreen() {
   const router = useRouter();
-  const { categories } = useLocalSearchParams();
+  const { categories, category } = useLocalSearchParams();
   const [selectedSubcategories, setSelectedSubcategories] = useState<Subcategory[]>([]);
 
   const categoryList: Category[] = JSON.parse(categories as string);
+  const selectedCategory: Category = category ? JSON.parse(category as string) : null;
 
-  // Flatten all subcategories
-  const allSubcategories: Subcategory[] = categoryList.reduce((acc: Subcategory[], category) => [
-    ...acc,
-    ...category.subcategories.map(sub => ({
-      name: sub,
-      category: category.name,
-    })),
-  ], []);
+  // Get subcategories for selected category only
+  const allSubcategories: Subcategory[] = selectedCategory
+    ? selectedCategory.subcategories.map(sub => ({
+        name: sub,
+        category: selectedCategory.name,
+      }))
+    : categoryList.reduce((acc: Subcategory[], cat) => [
+        ...acc,
+        ...cat.subcategories.map(sub => ({
+          name: sub,
+          category: cat.name,
+        })),
+      ], []);
 
   const toggleSubcategory = (subcat: Subcategory) => {
     setSelectedSubcategories(prev =>

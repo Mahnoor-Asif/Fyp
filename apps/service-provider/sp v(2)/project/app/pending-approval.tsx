@@ -92,47 +92,99 @@
 
 
 
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Clock } from 'lucide-react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
+import { Clock, CheckCircle } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import axios from 'axios';
 
 export default function PendingApproval() {
   const router = useRouter();
+  const [isApproved, setIsApproved] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [providerId, setProviderId] = useState<string | null>(null);
 
-  const handleGoToDashboard = () => {
-    // Navigate to the main tab layout (Home screen)
-    router.replace("/dashboard");
+  useEffect(() => {
+    checkApprovalStatus();
+    const interval = setInterval(checkApprovalStatus, 30000); // Check every 30 seconds
+    return () => clearInterval(interval);
+  }, []);
+
+  const checkApprovalStatus = async () => {
+    try {
+      const registrationData = await AsyncStorage.getItem('registrationData');
+      if (registrationData) {
+        const data = JSON.parse(registrationData);
+        if (data.providerId) {
+          setProviderId(data.providerId);
+          const response = await axios.get(
+            `http://localhost:5001/api/admin/check-approval/${data.providerId}`
+          );
+          if (response.data.success && response.data.isApproved) {
+            setIsApproved(true);
+            console.log("[PENDING-APPROVAL] Provider approved!");
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[PENDING-APPROVAL] Error checking approval status:", error);
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const handleProceedToSettings = () => {
+    console.log("[PENDING-APPROVAL] Proceeding to account settings");
+    router.replace('/otp-verification');
+  };
+
+  if (loading) {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator size="large" color="#19034d" />
+        <Text style={styles.loadingText}>Checking approval status...</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
       <View style={styles.iconContainer}>
-        <Clock size={80} color="#19034d" />
+        {isApproved ? (
+          <CheckCircle size={80} color="#05f51d" />
+        ) : (
+          <Clock size={80} color="#19034d" />
+        )}
       </View>
 
-      <Text style={styles.title}>Registration Under Review</Text>
+      <Text style={styles.title}>
+        {isApproved ? "Profile Approved!" : "Registration Under Review"}
+      </Text>
 
       <Text style={styles.message}>
-        Your registration has been submitted successfully. Our admin team will verify your documents within 24 hours.
+        {isApproved
+          ? "Congratulations! Your profile has been approved by our admin team."
+          : "Your registration has been submitted successfully. Our admin team will verify your documents within 24 hours."}
       </Text>
 
       <Text style={styles.subMessage}>
-        You will receive an email notification once your account is approved.
+        {isApproved
+          ? "You can now proceed to set up your account and start accepting jobs."
+          : "You will receive an email notification once your account is approved."}
       </Text>
 
       <View style={styles.infoBox}>
         <Text style={styles.infoTitle}>What happens next?</Text>
         <Text style={styles.infoText}>
-          1. Admin reviews your documents{'\n'}
-          2. You receive approval email{'\n'}
-          3. Set up your password{'\n'}
-          4. Complete onboarding{'\n'}
-          5. Start accepting jobs
+          {isApproved
+            ? "1. Click 'Proceed to Account Settings'\n2. Set up your secure password\n3. Complete your profile\n4. Start accepting jobs"
+            : "1. Admin reviews your documents\n2. You receive approval email\n3. Set up your password\n4. Complete onboarding\n5. Start accepting jobs"}
         </Text>
       </View>
 
-      <TouchableOpacity style={styles.button} onPress={handleGoToDashboard}>
-        <Text style={styles.buttonText}>Go to Dashboard</Text>
+      <TouchableOpacity style={styles.button} onPress={handleProceedToSettings}>
+        <Text style={styles.buttonText}>Set Account</Text>
       </TouchableOpacity>
     </View>
   );
@@ -196,14 +248,20 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   button: {
-    backgroundColor: '#19034d',
+    backgroundColor: '#05f51d',
     paddingVertical: 14,
     paddingHorizontal: 40,
     borderRadius: 10,
   },
   buttonText: {
-    color: '#fff',
+    color: '#19034d',
     fontSize: 16,
     fontWeight: '600',
+    textAlign: 'center',
+  },
+  loadingText: {
+    marginTop: 15,
+    fontSize: 16,
+    color: '#666',
   },
 });

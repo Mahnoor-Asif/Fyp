@@ -1,25 +1,49 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Alert, StyleSheet, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Mail } from 'lucide-react-native';
+import axios from 'axios';
+
+const API = axios.create({
+  baseURL: 'http://localhost:5000/api',
+});
 
 export default function ForgotPassword() {
   const router = useRouter();
   const [email, setEmail] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleReset = () => {
+  const handleReset = async () => {
     if (!email.trim()) {
       Alert.alert('Error', 'Please enter your email address.');
       return;
     }
 
-    //  Show success alert, then navigate after short delay
-    Alert.alert('Success', `Password reset link sent to ${email}`);
-    
-    // Small timeout ensures the Alert shows before navigating
-    setTimeout(() => {
-      router.push('/set-password');
-    }, 500);
+    setLoading(true);
+    try {
+      const response = await API.post('/auth/forgot-password', { email });
+      
+      if (response.data.success) {
+        Alert.alert(
+          'Success',
+          `Password reset link has been sent to ${email}. Please check your email to reset your password.`,
+          [
+            {
+              text: 'OK',
+              onPress: () => router.replace('/login'),
+            },
+          ]
+        );
+      }
+    } catch (error: any) {
+      console.error('[FORGOT-PASSWORD] Error:', error);
+      Alert.alert(
+        'Error',
+        error.response?.data?.message || 'Failed to send reset link. Please try again.'
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleBack = () => {
@@ -32,16 +56,13 @@ export default function ForgotPassword() {
 
   return (
     <View style={styles.container}>
-      {/*  Back Button */}
-      <TouchableOpacity style={styles.backButton} onPress={handleBack}>
+      <TouchableOpacity style={styles.backButton} onPress={handleBack} disabled={loading}>
         <ArrowLeft size={24} color="#19034d" />
       </TouchableOpacity>
 
-      {/*  Header */}
       <Text style={styles.title}>Forgot Password</Text>
       <Text style={styles.subtitle}>Enter your email to reset your password</Text>
-
-      {/*  Input Field */}
+      
       <View style={styles.inputGroup}>
         <Mail size={20} color="#666" style={{ marginRight: 10 }} />
         <TextInput
@@ -52,12 +73,16 @@ export default function ForgotPassword() {
           keyboardType="email-address"
           autoCapitalize="none"
           placeholderTextColor="#999"
+          editable={!loading}
         />
       </View>
 
-      {/*  Submit Button */}
-      <TouchableOpacity style={styles.resetButton} onPress={handleReset}>
-        <Text style={styles.resetButtonText}>Send Reset Link</Text>
+      <TouchableOpacity style={[styles.resetButton, loading && styles.resetButtonDisabled]} onPress={handleReset} disabled={loading}>
+        {loading ? (
+          <ActivityIndicator color="#19034d" size="large" />
+        ) : (
+          <Text style={styles.resetButtonText}>Send Reset Link</Text>
+        )}
       </TouchableOpacity>
     </View>
   );
@@ -109,6 +134,9 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     borderRadius: 12,
     alignItems: 'center',
+  },
+  resetButtonDisabled: {
+    opacity: 0.6,
   },
   resetButtonText: {
     fontSize: 16,

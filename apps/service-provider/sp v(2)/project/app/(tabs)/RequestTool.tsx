@@ -96,8 +96,9 @@ export default function RequestTool() {
         loadRequests(); // Refresh the list
       }
     } catch (err) {
+      const error = err as any;
       console.error('❌ Error submitting request:', err);
-      Alert.alert('Error', err.response?.data?.message || 'Failed to submit request');
+      Alert.alert('Error', error.response?.data?.message || 'Failed to submit request');
     } finally {
       setLoading(false);
     }

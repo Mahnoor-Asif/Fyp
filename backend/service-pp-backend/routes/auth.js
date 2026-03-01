@@ -3,6 +3,7 @@ import multer from 'multer';
 import bcrypt from 'bcryptjs';
 import path from 'path';
 import axios from 'axios';
+import nodemailer from 'nodemailer';
 import Provider from '../models/Provider.js';
 import Help from '../models/Help.js';
 import FAQ from '../models/FAQ.js';
@@ -258,25 +259,30 @@ router.post('/update-skills', async (req, res) => {
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
-
+    
     if (!email || !password)
       return res.status(400).json({ success: false, message: "Email and password required" });
-
-    const user = await User.findOne({ email });
-    if (!user)
-      return res.status(404).json({ success: false, message: "User not found" });
-
-    const isValidPassword = await bcrypt.compare(password, user.password);
+    
+    const provider = await Provider.findOne({ email: email.toLowerCase().trim() });
+    if (!provider)
+      return res.status(404).json({ success: false, message: "Provider account not found" });
+    
+    if (!provider.password) {
+      return res.status(400).json({ success: false, message: "Please complete registration by setting a password" });
+    }
+    
+    const isValidPassword = await bcrypt.compare(password, provider.password);
     if (!isValidPassword)
       return res.status(401).json({ success: false, message: "Invalid password" });
-
+    
+    console.log('[LOGIN] SUCCESS:', email);
     res.json({
       success: true,
       message: "Login successful",
-      user: { id: user._id, name: user.name, email: user.email },
+      provider: { id: provider._id, name: provider.name, email: provider.email }
     });
   } catch (error) {
-    console.error("Login Error:", error);
+    console.error("[LOGIN] Error:", error);
     res.status(500).json({ success: false, message: "Server error" });
   }
 });
@@ -564,13 +570,16 @@ router.post('/send-otp', async (req, res) => {
       return res.status(404).json({ message: 'Provider not found' });
     }
 
-    const dbEmail = provider.email; // ✅ email from DB only
+    const dbEmail = provider.email;
+    
+    console.log('[SEND-OTP] Step 1: Found provider with email:', dbEmail);
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     provider.otp = otp;
     provider.otpExpiry = Date.now() + 10 * 60 * 1000;
-    provider.otpVerified = false;
     await provider.save();
+    
+    console.log('[SEND-OTP] Step 2: Saved OTP:', otp);
 
     const transporter = nodemailer.createTransport({
       service: 'gmail',
@@ -579,6 +588,8 @@ router.post('/send-otp', async (req, res) => {
         pass: process.env.GMAIL_PASS,
       },
     });
+    
+    console.log('[SEND-OTP] Step 3: Created transporter');
 
     await transporter.sendMail({
       from: `"Nexora Support" <${process.env.GMAIL_USER}>`,
@@ -591,116 +602,98 @@ router.post('/send-otp', async (req, res) => {
       `,
     });
 
-    console.log('✅ OTP sent to:', dbEmail);
+    console.log('[SEND-OTP] Step 4: Email sent successfully to:', dbEmail);
 
     res.status(200).json({ message: 'OTP sent successfully' });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: 'Server error' });
-  }
-});
-router.post('/send-otp', async (req, res, next) => {
-  try {
-    console.log('Request body:', req.body);
-
-    const { email } = req.body;
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Email is required' });
-    }
-
-    // Generate OTP
-    const otpCode = generateOTP();
-    console.log('Generated OTP:', otpCode);
-
-    // Optional: Save OTP to database
-    if (mongoose.connection.readyState === 1) { // ensure DB connected
-      await OTP.create({ email, code: otpCode, createdAt: new Date() });
-      console.log('OTP saved to DB for:', email);
-    }
-
-    // Optional: Send OTP via email (example using nodemailer)
-    /*
-    const transporter = nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-      }
-    });
-
-    await transporter.sendMail({
-      from: process.env.EMAIL_USER,
-      to: email,
-      subject: 'Your OTP Code',
-      text: `Your OTP is ${otpCode}`
-    });
-    console.log('OTP email sent to:', email);
-    */
-
-    return res.json({ success: true, message: 'OTP sent successfully', otp: otpCode }); // remove otp in production
-
-  } catch (err) {
-    console.error('Error in /send-otp:', err);
-    next(err); // pass to your existing error middleware
+    console.error('[SEND-OTP] ERROR CAUGHT:', err.message);
+    console.error('[SEND-OTP] Stack trace:', err.stack);
+    res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
 router.post('/verify-otp', async (req, res) => {
   try {
     const email = req.body.email?.toLowerCase().trim();
-    const { otp } = req.body;
+    const otp = String(req.body.otp || '').trim(); // ✅ Convert to string and trim whitespace
+
+    console.log('[VERIFY-OTP] Email:', email, 'OTP received from client:', otp, 'Type:', typeof otp);
 
     if (!email || !otp) {
       return res.status(400).json({ message: 'Email and OTP required' });
     }
 
     const provider = await Provider.findOne({ email });
+    console.log('[VERIFY-OTP] Provider found:', !!provider, 'Provider.otp:', provider?.otp, 'Type:', typeof provider?.otp);
+
     if (!provider) {
       return res.status(404).json({ message: 'Provider not found' });
     }
 
     if (!provider.otp || provider.otpExpiry < Date.now()) {
+      console.log('[VERIFY-OTP] OTP expired or missing');
       return res.status(400).json({ message: 'OTP expired' });
     }
 
+    console.log('[VERIFY-OTP] Comparing: DB OTP="' + provider.otp + '" vs Client OTP="' + otp + '"');
     if (provider.otp !== otp) {
-      return res.status(401).json({ message: 'Invalid OTP' });
+      console.log('[VERIFY-OTP] OTP MISMATCH! Invalid OTP');
+      return res.status(401).json({
+        message: 'Invalid OTP',
+        debug: `Received: "${otp}", Expected: "${provider.otp}", Types: ${typeof otp} vs ${typeof provider.otp}`
+      });
     }
 
     provider.otp = null;
     provider.otpExpiry = null;
     provider.otpVerified = true;
-    await provider.save();
+    console.log('[VERIFY-OTP] Setting otpVerified=true before save');
+    const savedProvider = await provider.save();
+    console.log('[VERIFY-OTP] After save, otpVerified value:', savedProvider.otpVerified);
+
+    // Verify it was actually saved to DB
+    const reQuery = await Provider.findOne({ email });
+    console.log('[VERIFY-OTP] Re-queried from DB, otpVerified:', reQuery.otpVerified);
 
     res.status(200).json({ message: 'OTP verified successfully' });
   } catch (err) {
+    console.error('[VERIFY-OTP] ERROR:', err.message);
     res.status(500).json({ message: 'Server error' });
   }
 });
 router.post('/change-password', async (req, res) => {
   try {
     const email = req.body.email?.toLowerCase().trim();
-    const { newPassword } = req.body;
+    const password = req.body.password || req.body.newPassword;
 
-    if (!email || !newPassword) {
+    console.log('[CHANGE-PASSWORD] Email:', email, 'Password length:', password ? password.length : 0);
+
+    if (!email || !password) {
       return res.status(400).json({ message: 'Email and password required' });
     }
 
     const provider = await Provider.findOne({ email });
+    console.log('[CHANGE-PASSWORD] Provider found:', !!provider);
+
     if (!provider) {
       return res.status(404).json({ message: 'Provider not found' });
     }
 
+    console.log('[CHANGE-PASSWORD] Provider.otpVerified:', provider.otpVerified, 'Type:', typeof provider.otpVerified);
+
     if (!provider.otpVerified) {
+      console.log('[CHANGE-PASSWORD] BLOCKED - OTP not verified');
       return res.status(401).json({ message: 'Verify OTP first' });
     }
 
-    provider.password = await bcrypt.hash(newPassword, 10);
-    provider.otpVerified = false;
+    provider.password = await bcrypt.hash(password, 10);
     await provider.save();
 
-    res.status(200).json({ message: 'Password changed successfully' });
+    console.log('[CHANGE-PASSWORD] SUCCESS - Password set');
+    res.status(200).json({ message: 'Password set successfully', success: true });
   } catch (err) {
-    res.status(500).json({ message: 'Server error' });
+    console.error('[CHANGE-PASSWORD] ERROR:', err.message);
+    res.status(500).json({ message: 'Server error', error: err.message });
   }
 });
+
 export default router;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -6,13 +6,67 @@ import {
   ScrollView,
   TouchableOpacity,
   SafeAreaView,
+  ActivityIndicator,
 } from 'react-native';
 import { ArrowLeft, FileText, Shield } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 
+interface DocumentContent {
+  terms: string;
+  privacy: string;
+  updatedAtTerms: string;
+  updatedAtPrivacy: string;
+}
+
 export default function HelpSupportScreen() {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'terms' | 'privacy'>('terms');
+  const [documents, setDocuments] = useState<DocumentContent>({
+    terms: '',
+    privacy: '',
+    updatedAtTerms: 'January 2024',
+    updatedAtPrivacy: 'January 2024',
+  });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchDocuments = async () => {
+      try {
+        const response = await fetch('http://localhost:5001/api/settings');
+        const data = await response.json();
+        
+        let termsContent = 'Terms & Conditions not available';
+        let privacyContent = 'Privacy Policy not available';
+        let termsUpdated = 'January 2024';
+        let privacyUpdated = 'January 2024';
+
+        if (Array.isArray(data)) {
+          data.forEach((doc: any) => {
+            if (doc.type === 'terms') {
+              termsContent = doc.content;
+              termsUpdated = doc.updatedAt ? new Date(doc.updatedAt).toLocaleDateString() : termsUpdated;
+            } else if (doc.type === 'privacy') {
+              privacyContent = doc.content;
+              privacyUpdated = doc.updatedAt ? new Date(doc.updatedAt).toLocaleDateString() : privacyUpdated;
+            }
+          });
+        }
+
+        setDocuments({
+          terms: termsContent,
+          privacy: privacyContent,
+          updatedAtTerms: termsUpdated,
+          updatedAtPrivacy: privacyUpdated,
+        });
+      } catch (error) {
+        console.error('Error fetching documents:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDocuments();
+  }, []);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -48,50 +102,21 @@ export default function HelpSupportScreen() {
 
       {/* Content */}
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {activeTab === 'terms' ? (
+        {loading ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingVertical: 40 }}>
+            <ActivityIndicator size="large" color="#05f51d" />
+            <Text style={{ marginTop: 10, color: '#666', fontSize: 14 }}>Loading documents...</Text>
+          </View>
+        ) : activeTab === 'terms' ? (
           <>
             <View style={styles.iconContainer}>
               <FileText size={48} color="#05f51d" />
-              <Text style={styles.lastUpdated}>Last updated: January 2024</Text>
+              <Text style={styles.lastUpdated}>Last updated: {documents.updatedAtTerms}</Text>
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>1. Acceptance of Terms</Text>
               <Text style={styles.sectionText}>
-                By accessing and using ServicePro, you accept and agree to be bound by these
-                terms. If you do not agree, please do not use this service.
-              </Text>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>2. Service Provider Responsibilities</Text>
-              <Text style={styles.sectionText}>
-                • Provide accurate information about your skills{'\n'}• Complete jobs
-                professionally and on time{'\n'}• Maintain valid licenses and certifications{'\n'}
-                • Communicate respectfully with customers{'\n'}• Follow safety guidelines and local laws
-              </Text>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>3. Payment Terms</Text>
-              <Text style={styles.sectionText}>
-                ServicePro facilitates payments between customers and service providers. Payment
-                processing fees may apply. Providers are responsible for their tax obligations.
-              </Text>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>4. Account Termination</Text>
-              <Text style={styles.sectionText}>
-                We may suspend or terminate accounts that violate terms, engage in fraud, or
-                receive poor ratings. You may close your account anytime.
-              </Text>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>5. Contact</Text>
-              <Text style={styles.sectionText}>
-                Email: legal@servicepro.com{'\n'}Phone: +92 300 1234567{'\n'}Address: Lahore, Pakistan
+                {documents.terms}
               </Text>
             </View>
           </>
@@ -99,45 +124,12 @@ export default function HelpSupportScreen() {
           <>
             <View style={styles.iconContainer}>
               <Shield size={48} color="#05f51d" />
-              <Text style={styles.lastUpdated}>Last updated: January 2024</Text>
+              <Text style={styles.lastUpdated}>Last updated: {documents.updatedAtPrivacy}</Text>
             </View>
 
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>1. Information We Collect</Text>
               <Text style={styles.sectionText}>
-                We collect details such as your name, email, phone, and preferences when you
-                create an account or contact support.
-              </Text>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>2. How We Use It</Text>
-              <Text style={styles.sectionText}>
-                To provide and improve our services, process transactions, and communicate with
-                you about updates or promotions.
-              </Text>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>3. Data Security</Text>
-              <Text style={styles.sectionText}>
-                We use strong encryption and security measures to protect your data, though no
-                system is completely immune from breaches.
-              </Text>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>4. Your Rights</Text>
-              <Text style={styles.sectionText}>
-                You may request to access, modify, or delete your personal data by contacting
-                us at support@servicepro.com.
-              </Text>
-            </View>
-
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>5. Contact Us</Text>
-              <Text style={styles.sectionText}>
-                Email: support@servicepro.com{'\n'}Phone: +92 300 1234567{'\n'}Address: Lahore, Pakistan
+                {documents.privacy}
               </Text>
             </View>
           </>

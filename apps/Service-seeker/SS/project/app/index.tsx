@@ -22,10 +22,21 @@ export default function HomeScreen() {
   const [showLocationModal, setShowLocationModal] = useState(false);
   const [manualLocation, setManualLocation] = useState('');
   const [currentAddress, setCurrentAddress] = useState('Fetching your location...');
+  const [acceptedJobs, setAcceptedJobs] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [scheduledJobs, setScheduledJobs] = useState<any[]>([]);
 
   // 📍 Auto-fetch location
   useEffect(() => {
     fetchCurrentLocation();
+    // Fetch accepted jobs when component mounts
+    fetchAcceptedJobs();
+    // Refresh accepted jobs every 5 seconds
+    const interval = setInterval(() => {
+      fetchAcceptedJobs();
+    }, 5000);
+    return () => clearInterval(interval);
   }, []);
 
   const fetchCurrentLocation = async () => {
@@ -58,15 +69,67 @@ export default function HomeScreen() {
     }
   };
 
-  const scheduledJobs = [
-    { id: 1, service: 'Plumbing', time: '2:00 PM', date: 'Today', status: 'confirmed', provider: 'Ahmad Ali', phone: '+92 300 1234567' },
-    { id: 2, service: 'Cleaning', time: '10:00 AM', date: 'Tomorrow', status: 'pending', provider: 'Sara Khan', phone: '+92 301 9876543' },
-  ];
+  const fetchAcceptedJobs = async () => {
+    try {
+      setLoading(true);
+      console.log('Fetching accepted jobs...');
+      const response = await fetch('http://192.168.18.20:5000/api/jobs');
+      const data = await response.json();
+      console.log('All jobs response:', data);
 
-  const ongoingJobs = [
-    { id: 1, service: 'Electrical Work', provider: 'Ahmad Ali', status: 'arriving', time: '5 mins away', phone: '+92 300 1234567' },
-  ];
+      if (response.ok) {
+        let jobs = [];
+        if (data.success && data.data && Array.isArray(data.data)) {
+          jobs = data.data;
+        } else if (Array.isArray(data)) {
+          jobs = data;
+        }
+        
+        // Filter only jobs with matched/accepted providers
+        const acceptedJobsList = jobs.filter((job: any) => 
+          (job.status === 'matched' || job.status === 'accepted') && 
+          (job.matchedProviders?.length > 0 || job.acceptedProvider)
+        );
+        console.log('Filtered accepted jobs:', acceptedJobsList);
+        
+        // Check for new acceptances and create notifications
+        const newAcceptances = acceptedJobsList.filter((job: any) => 
+          !acceptedJobs.some(existingJob => existingJob._id === job._id)
+        );
 
+        if (newAcceptances.length > 0) {
+          newAcceptances.forEach((job: any) => {
+            // Get provider info from acceptedProvider or first matchedProvider
+            const providerInfo = job.acceptedProvider || (job.matchedProviders?.length > 0 ? job.matchedProviders[0] : null);
+            
+            if (providerInfo) {
+              const notification = {
+                id: job._id,
+                title: 'âœ… Job Accepted!',
+                message: `${providerInfo.name} accepted your ${job.subcategory} request!`,
+                provider: providerInfo.name,
+                phone: providerInfo.phone,
+                email: providerInfo.email,
+                timestamp: new Date().toLocaleTimeString(),
+              };
+              setNotifications(prev => [notification, ...prev]);
+            
+            // Auto-remove notification after 5 seconds
+            setTimeout(() => {
+              setNotifications(prev => prev.filter(n => n.id !== job._id));
+            }, 5000);
+            }
+          });
+        }
+        
+        setAcceptedJobs(acceptedJobsList);      }
+    } catch (error) {
+      console.error('Error fetching accepted jobs:', error);
+      setLoading(false);
+    } finally {
+      setLoading(false);
+    }
+  };
   // ✅ Manual location set
   const handleManualLocationSubmit = () => {
     if (!manualLocation.trim()) {
@@ -134,26 +197,53 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Ongoing Jobs */}
-        {ongoingJobs.length > 0 && (
+        {/* Accepted Jobs from Providers */}
+        {acceptedJobs.length > 0 && (
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Ongoing Jobs</Text>
-              <TouchableOpacity onPress={() => router.push('/job-tracking')}></TouchableOpacity>
+              <Text style={styles.sectionTitle}>Provider Accepted Your Jobs</Text>
             </View>
-            {ongoingJobs.map((job) => (
-              <TouchableOpacity key={job.id} style={styles.jobCard}>
+            {acceptedJobs.map((job: any) => (
+              <TouchableOpacity 
+                key={job._id || job.id} 
+                style={styles.jobCard}
+                onPress={() => {
+                  router.push({
+                    pathname: '/job-tracking',
+                    params: {
+                      provider: JSON.stringify({
+                        id: job._id || job.id,
+                        name: (job.acceptedProvider?.name || job.matchedProviders?.[0]?.name || 'Provider'),
+                        phone: (job.acceptedProvider?.phone || job.matchedProviders?.[0]?.phone || 'N/A'),
+                        email: (job.acceptedProvider?.email || job.matchedProviders?.[0]?.email || 'N/A'),
+                        rating: (job.acceptedProvider?.rating || job.matchedProviders?.[0]?.rating || 5),
+                      }),
+                      categories: JSON.stringify([{ name: job.category || 'Service' }]),
+                      subcategories: JSON.stringify([{ name: job.subcategory || 'Service' }]),
+                      bookingType: job.bookingType || 'now',
+                      amount: job.price || job.amount || 0,
+                      description: job.description || '',
+                      scheduleDate: job.scheduledDate || '',
+                      scheduleTime: job.scheduledTime || '',
+                    },
+                  });
+                }}
+              >
                 <View style={styles.jobInfo}>
-                  <Text style={styles.jobService}>{job.service}</Text>
-                  <Text style={styles.jobProvider}>Provider: {job.provider}</Text>
+                  <Text style={styles.jobService}>{job.subcategory || 'Service'}</Text>
+                    <Text style={styles.jobProvider}>Provider: {job.acceptedProvider?.name || job.matchedProviders?.[0]?.name || 'Assigned Provider'}</Text>
                   <View style={styles.jobStatus}>
-                    <View style={[styles.statusDot, { backgroundColor: '#ff6b35' }]} />
-                    <Text style={styles.statusText}>{job.status} • {job.time}</Text>
+                    <View style={[styles.statusDot, { backgroundColor: '#05f51d' }]} />
+                    <Text style={styles.statusText}>Provider Accepted • Ready to Start</Text>
                   </View>
                 </View>
                 <TouchableOpacity
                   style={styles.contactButton}
-                  onPress={() => handleContactProvider(job.phone, job.provider)}
+                  onPress={() => {
+                    if (job.providerPhone) {
+                      Linking.openURL(`tel:${job.providerPhone}`);
+                    }
+                  }}
                 >
                   <Phone size={16} color="#05f51d" />
                 </TouchableOpacity>
@@ -236,6 +326,62 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   content: { flex: 1 },
+  notificationStack: { 
+    position: 'absolute', 
+    top: 0, 
+    left: 0, 
+    right: 0, 
+    zIndex: 1000, 
+    paddingHorizontal: 16,
+    paddingTop: 12,
+  },
+  notificationBanner: {
+    backgroundColor: '#05f51d',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  notificationContent: {
+    flex: 1,
+    marginRight: 12,
+  },
+  notificationTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#19034d',
+    marginBottom: 4,
+  },
+  notificationMessage: {
+    fontSize: 14,
+    color: '#19034d',
+    marginBottom: 4,
+  },
+  notificationDetails: {
+    fontSize: 12,
+    color: '#19034d',
+    fontWeight: '600',
+  },
+  dismissBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(25, 3, 77, 0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  dismissText: {
+    fontSize: 18,
+    color: '#19034d',
+    fontWeight: '700',
+  },
   greetingSection: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 24 },
   greetingLine: { fontSize: 18, color: '#19034d', fontWeight: '600' },
   userName: { fontSize: 16, fontWeight: '600', color: '#19034d' },

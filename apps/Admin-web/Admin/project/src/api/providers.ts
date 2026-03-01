@@ -24,8 +24,8 @@ function mapApiToRow(p: Record<string, unknown>): ProviderRow {
     service: (p.service as string) || "Not Set",
     serviceType: (p.serviceType as string) || "Not Set",
     status: (p.status as string) || "pending",
-    rating: typeof p.rating === "number" ? p.rating : 0,
-    jobs: typeof p.jobsCompleted === "number" ? p.jobsCompleted : (p.jobs as number) ?? 0,
+    rating: Number(p.rating) || 0,
+    jobs: Number(p.jobsCompleted) || 0,
   };
 }
 

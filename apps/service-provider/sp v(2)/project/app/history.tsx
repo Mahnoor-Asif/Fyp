@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { ArrowLeft, Bell, CheckCircle2, X } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
-import Sidebar from '@/components/Sidebar'; 
+import { Sidebar } from '@/components/Sidebar'; 
 
 interface Job {
   id: string;
@@ -136,7 +136,7 @@ export default function History() {
       </ScrollView>
 
       {/* Sidebar */}
-      <Sidebar visible={sidebarVisible} onClose={() => setSidebarVisible(false)} />
+      <Sidebar isVisible={sidebarVisible} onClose={() => setSidebarVisible(false)} />
 
       {/* Job Details Modal */}
       <Modal visible={showDetailsModal} transparent animationType="slide">

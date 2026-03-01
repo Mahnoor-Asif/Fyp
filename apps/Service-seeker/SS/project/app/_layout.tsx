@@ -12,10 +12,13 @@ export default function RootLayout() {
 
         {/* Onboarding / Role / Auth Screens */}
         <Stack.Screen name="role-selection" />
-        <Stack.Screen name="registration" />
         <Stack.Screen name="login" />
+        <Stack.Screen name="registration" />
         <Stack.Screen name="set-password" />
         <Stack.Screen name="onboarding" />
+
+        {/* Booking Screens */}
+        <Stack.Screen name="categories" />
         <Stack.Screen name="subcategories" />
         <Stack.Screen name="booking-form" />
         <Stack.Screen name="provider-matching" />

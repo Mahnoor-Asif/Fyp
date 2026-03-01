@@ -1,6 +1,7 @@
 // ✅ Load environment variables
 const dotenv = require("dotenv");
-dotenv.config();
+const path = require("path");
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 // ✅ Import dependencies
 const express = require("express");
@@ -8,23 +9,79 @@ const cors = require("cors");
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
-
+const fs = require("fs");
+const https = require("https");
+const http = require("http");
 const categoriesRoutes = require("./categories.js");
 const providersRoutes = require("./routes/providers.js");
+const settingsRoutes = require("./settings.js");
+const { router: notificationsRoutes } = require("./notifications.js");
+const faqsRoutes = require("./faqs.js");
+const submittedQuestionsRoutes = require("./submitted-questions.js");
+const authRoutes = require("./auth.js");
+let onboardingRoutes;
+try {
+  onboardingRoutes = require("./onboarding.js");
+  console.log("✓ Onboarding routes loaded successfully");
+} catch (err) {
+  console.error("✗ ERROR loading onboarding.js:", err.message);
+  process.exit(1);
+}
 
 const app = express();
 const PORT = process.env.PORT || 5001;
 
-app.use(cors({ origin: "*", methods: ["GET", "POST", "PUT", "DELETE"] }));
-app.use(express.json());
+app.use(cors({ origin: "*", methods: ["GET", "POST", "PUT", "DELETE", "PATCH"] }));
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
+
+// Serve uploaded documents statically
+const uploadsPath = path.join(__dirname, '..', '..', 'uploads');
+app.use('/uploads', express.static(uploadsPath));
+app.use(express.static(uploadsPath)); // Also serve from root
+
+// Proxy for file requests that don't exist locally - fetch from service-provider backend
+app.get('/uploads/:filename', (req, res) => {
+  const filePath = path.join(uploadsPath, req.params.filename);
+  
+  // If file exists locally, it was already served by express.static above
+  // If we reach here, try to fetch from service-provider backend
+  const serviceProviderUrl = `http://localhost:5000/uploads/${req.params.filename}`;
+  
+  console.log(`📥 Proxying file request: ${req.params.filename}`);
+  
+  const request = http.get(serviceProviderUrl, (proxyRes) => {
+    console.log(`✅ Got file from service-provider: ${req.params.filename}`);
+    res.setHeader('Content-Type', proxyRes.headers['content-type']);
+    proxyRes.pipe(res);
+  }).on('error', (err) => {
+    console.error(`❌ Failed to fetch from service-provider: ${err.message}`);
+    res.status(404).json({ 
+      error: 'File not found',
+      message: `Could not find ${req.params.filename} in either admin or service-provider backend`,
+      tried: [uploadsPath, serviceProviderUrl]
+    });
+  });
+});
 
 app.use("/api/categories", categoriesRoutes);
 app.use("/api/providers", providersRoutes);
 app.use("/api/admin", providersRoutes);
+app.use("/api/admin", onboardingRoutes);
+app.use("/api/settings", settingsRoutes);
+app.use("/api/notifications", notificationsRoutes);
+app.use("/api/faqs", faqsRoutes);
+app.use("/api/submitted-questions", submittedQuestionsRoutes);
+app.use("/api", authRoutes);
+
+// TEST ROUTE
+app.post("/api/test-otp", (req, res) => {
+  res.json({ message: "Test route works!", timestamp: new Date() });
+});
 
 // ✅ MongoDB Connection
 mongoose
-  .connect(process.env.MONGO_URL || "mongodb://127.0.0.1:27017/adminDB", {
+  .connect(process.env.MONGO_URI || process.env.MONGO_URL || "mongodb://127.0.0.1:27017/service_seeker_db", {      
     useNewUrlParser: true,
     useUnifiedTopology: true,
   })
